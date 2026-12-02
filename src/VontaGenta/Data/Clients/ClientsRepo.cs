@@ -1,5 +1,4 @@
 using Dapper;
-using Newtonsoft.Json;
 using Npgsql;
 using VontaGenta.AppEnums;
 using VontaGenta.Entities;
@@ -103,9 +102,24 @@ namespace VontaGenta.Data
             {
                 var tran = tx ?? Transaction;
 
-                var parameters = new { client.Name, client.Description, client.AppUserID, client.OrgID };
-                var sql = @"INSERT INTO clients (name, description, appuserid, orgid)
-                                VALUES (@Name, @Description, @AppUserId, @OrgId) RETURNING id;";
+                var dataLog = new DataLog
+                {
+                    EntityName = EntityName,
+                    Action = AppActions.Create,
+                    EntryTimestamp = DateTime.UtcNow
+                };
+
+                var parameters = new { LogUserId = userId, client.Name, client.Description, client.AppUserID, client.OrgID, dataLog.EntityName, dataLog.Action, dataLog.EntryTimestamp };
+                var sql = @"WITH i AS (
+                                INSERT INTO clients (name, description, appuserid, orgid)
+                                VALUES (@Name, @Description, @AppUserId, @OrgId)
+                                RETURNING id, name, description, orgid, appuserid
+                            )
+                            INSERT INTO datalogs (entityname, entityid, action, entrytimestamp, appuserid, json)
+                            SELECT @EntityName, i.id, @Action, @EntryTimestamp, @LogUserId,
+                                   json_build_object('ID', i.id, 'Name', i.name, 'Description', i.description,
+                                                     'OrgID', i.orgid, 'AppUserID', i.appuserid)::text
+                            FROM i;";
 
                 var command = new CommandDefinition(
                     sql,
@@ -114,35 +128,7 @@ namespace VontaGenta.Data
                     transaction: tran
                 );
 
-                var insertedId = await Connection.QuerySingleAsync<int>(command);
-
-                // Set ID before serialisation
-                client.ID = insertedId;
-
-                var dataLog = new DataLog
-                {
-                    EntityName = EntityName,
-                    EntityID = insertedId,
-                    Action = AppActions.Create,
-                    EntryTimestamp = DateTime.UtcNow,
-                    AppUserID = userId,
-                    Json = JsonConvert.SerializeObject(client)
-                };
-
-                var parameters2 = new { dataLog.EntityName, dataLog.EntityID, dataLog.Action, dataLog.EntryTimestamp, dataLog.AppUserID, dataLog.Json };
-                var sql2 = @"INSERT INTO datalogs (entityname, entityid, action, entrytimestamp, appuserid, json)
-                                VALUES (@EntityName, @EntityID, @Action, @EntryTimestamp, @AppUserID, @Json);";
-
-                var command2 = new CommandDefinition(
-                    sql2,
-                    parameters2,
-                    cancellationToken: ct,
-                    transaction: tran
-                );
-
-                await Connection.ExecuteAsync(command2);
-
-                return insertedId;
+                return await Connection.ExecuteAsync(command);
             }
             catch (Exception ex)
             {
