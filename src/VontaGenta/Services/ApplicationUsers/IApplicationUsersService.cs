@@ -6,5 +6,6 @@ namespace VontaGenta.Services
     public interface IApplicationUsersService
     {
         Task<ApplicationUser?> GetAppUserAndRelatedFields(string userId, CancellationToken ct);
+        Task<IEnumerable<string>> GetUserIdsByEmails(IEnumerable<string> emails, CancellationToken ct);
     }
 }

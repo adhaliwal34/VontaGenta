@@ -17,5 +17,10 @@ namespace VontaGenta.Services
         {
             return await _unitOfWork.ApplicationUsers.GetAppUserAndRelatedFields(userId, ct);
         }
+
+        public async Task<IEnumerable<string>> GetUserIdsByEmails(IEnumerable<string> emails, CancellationToken ct)
+        {
+            return await _unitOfWork.ApplicationUsers.GetUserIdsByEmails(emails, ct);
+        }
     }
 }
