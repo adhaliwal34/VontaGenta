@@ -43,8 +43,6 @@ builder.Services.AddApplicationUsersServices();
 
 builder.Services.AddCurrentUsersServices();
 
-builder.Services.AddAppUsersServices();
-
 builder.Services.AddClientsServices();
 
 builder.Services.AddCurrenciesServices();
