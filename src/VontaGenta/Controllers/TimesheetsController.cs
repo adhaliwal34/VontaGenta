@@ -198,30 +198,6 @@ namespace VontaGenta.Controllers
             return View(vm);
         }
 
-        /*// POST: Tasks/EndTask
-        // Ends the most recent open task on today's date
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public async Task<IActionResult> EndTask()
-        {
-            var user = await _appUserRepository.GetUser(HttpContext.User.GetEmail());
-
-            var response = _tasksService.EndPreviousTask(user);
-
-            switch (response.Result)
-            {
-                case Result.Success:
-                case Result.NotFound:
-                    break;
-                case Result.NotAuthorised:
-                    return RedirectToAction("Error", "Home", new { message = "Not authorised." });
-                case Result.Failure:
-                    return RedirectToAction("Error", "Home", new { message = response.Message });
-            }
-
-            return RedirectToAction(nameof(Index));
-        }*/
-
         // GET: Timesheets/Details/5
         public async Task<IActionResult> Details(int? id, DateTime? filterByDate, CancellationToken ct)
         {

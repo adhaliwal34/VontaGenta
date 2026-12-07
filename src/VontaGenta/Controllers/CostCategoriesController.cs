@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Mapping;
 using VontaGenta.Models;
@@ -11,14 +10,14 @@ namespace VontaGenta.Controllers
     [Authorize]
     public class CostCategoriesController : BaseController
     {
-        private readonly IAppUserRepo _appUserRepo;
+        private readonly ICurrentUser _currentUser;
         private readonly ICostCategoriesService _costCategoriesService;
 
-        public CostCategoriesController(IAppUserRepo appUserRepo,
+        public CostCategoriesController(ICurrentUser currentUser,
             ICostCategoriesService costCategoriesService,
             IUserOrgsService userOrgsService) : base(userOrgsService)
         {
-            _appUserRepo = appUserRepo;
+            _currentUser = currentUser;
             _costCategoriesService = costCategoriesService;
         }
 
@@ -28,16 +27,16 @@ namespace VontaGenta.Controllers
             // This action is often redirected to with status messages and should maintain that data.
             var existingStatus = GetStatus();
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costCategoriesService.GetCategoriesForMemberOrg(user.Id, activeOrg.ID, ct);
+            var dto = await _costCategoriesService.GetCategoriesForMemberOrg(userId, activeOrg.ID, ct);
 
             if (!dto.IsSuccess)
             {
@@ -74,16 +73,16 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costCategoriesService.GetCategory(id.Value, user.Id, ct);
+            var dto = await _costCategoriesService.GetCategory(id.Value, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -101,9 +100,9 @@ namespace VontaGenta.Controllers
         // GET: CostCategories/Create
         public async Task<IActionResult> Create(CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
@@ -120,9 +119,9 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(CostCategoryFormViewModel vm, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
@@ -138,10 +137,10 @@ namespace VontaGenta.Controllers
 
             vm.MapTo(category);
 
-            category.AppUserID = user.Id;
+            category.AppUserID = userId;
             category.OrgID = activeOrg.ID;
 
-            var dto = await _costCategoriesService.SaveCategory(category, user.Id, ct);
+            var dto = await _costCategoriesService.SaveCategory(category, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -159,16 +158,16 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costCategoriesService.GetCategory(id.Value, user.Id, ct);
+            var dto = await _costCategoriesService.GetCategory(id.Value, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -188,9 +187,9 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(int id, CostCategoryFormViewModel vm, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
@@ -206,9 +205,9 @@ namespace VontaGenta.Controllers
 
             vm.MapTo(editedCategory);
 
-            editedCategory.AppUserID = user.Id;
+            editedCategory.AppUserID = userId;
 
-            var dto = await _costCategoriesService.UpdateCategory(editedCategory, user.Id, ct);
+            var dto = await _costCategoriesService.UpdateCategory(editedCategory, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -226,16 +225,16 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costCategoriesService.GetCategory(id.Value, user.Id, ct);
+            var dto = await _costCategoriesService.GetCategory(id.Value, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -260,16 +259,16 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costCategoriesService.DeleteCategory(id.Value, user.Id, ct);
+            var dto = await _costCategoriesService.DeleteCategory(id.Value, userId, ct);
 
             if (!dto.IsSuccess)
             {

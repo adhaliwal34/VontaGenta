@@ -3,7 +3,6 @@ using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
-using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Helpers;
 using VontaGenta.Mapping;
@@ -15,20 +14,20 @@ namespace VontaGenta.Controllers
     [Authorize]
     public class CostEntriesController : BaseController
     {
-        private readonly IAppUserRepo _appUserRepo;
+        private readonly ICurrentUser _currentUser;
         private readonly ICostCategoriesService _categoriesService;
         private readonly ICostEntriesService _costEntriesService;
         private readonly IProjectsService _projectsService;
         private readonly ICurrenciesService _currenciesService;
 
-        public CostEntriesController(IAppUserRepo appUserRepo,
+        public CostEntriesController(ICurrentUser currentUser,
             ICostCategoriesService categoriesService,
             ICostEntriesService costEntriesService,
             IProjectsService projectsService,
             IUserOrgsService userOrgsService,
             ICurrenciesService currenciesService) : base(userOrgsService)
         {
-            _appUserRepo = appUserRepo;
+            _currentUser = currentUser;
             _categoriesService = categoriesService;
             _costEntriesService = costEntriesService;
             _projectsService = projectsService;
@@ -38,9 +37,9 @@ namespace VontaGenta.Controllers
         // GET: CostEntries
         public async Task<IActionResult> Index(CostEntryIndexViewModel vm, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
@@ -87,16 +86,16 @@ namespace VontaGenta.Controllers
 
             vm.MonthsSelectList = new SelectList(new Months().List, "ID", "ShortName", vm.Month);
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var countDto = await _costEntriesService.GetTotalCountCostEntriesForMemberOrg(user.Id, activeOrg.ID, vm.Year, vm.Month, ct);
+            var countDto = await _costEntriesService.GetTotalCountCostEntriesForMemberOrg(userId, activeOrg.ID, vm.Year, vm.Month, ct);
 
             if (!countDto.IsSuccess)
             {
@@ -106,7 +105,7 @@ namespace VontaGenta.Controllers
 
             vm.TotalCount = countDto.Total;
 
-            var dto = await _costEntriesService.GetCostEntriesForMemberOrg(user.Id, activeOrg.ID, vm.Year, vm.Month, vm.Page, vm.ItemsPerPage, ct);
+            var dto = await _costEntriesService.GetCostEntriesForMemberOrg(userId, activeOrg.ID, vm.Year, vm.Month, vm.Page, vm.ItemsPerPage, ct);
 
             if (!dto.IsSuccess)
             {
@@ -135,16 +134,16 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costEntriesService.GetCostEntryAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _costEntriesService.GetCostEntryAndRelatedFields(id.Value, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -176,16 +175,16 @@ namespace VontaGenta.Controllers
                 ItemsPerPage = itemsPerPage
             };
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+            var errors = await PopulateCreateViewModelSelectLists(vm, userId, activeOrg.ID, ct);
 
             if (!string.IsNullOrEmpty(errors))
             {
@@ -201,9 +200,9 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(CostEntryFormViewModel vm, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
@@ -212,7 +211,7 @@ namespace VontaGenta.Controllers
 
             if (!ModelState.IsValid)
             {
-                var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+                var errors = await PopulateCreateViewModelSelectLists(vm, userId, activeOrg.ID, ct);
 
                 if (!string.IsNullOrEmpty(errors))
                 {
@@ -226,19 +225,19 @@ namespace VontaGenta.Controllers
 
             var costEntry = new CostEntry
             {
-                AppUserID = user.Id,
+                AppUserID = userId,
             };
 
             vm.MapTo(costEntry);
 
-            var dto = await _costEntriesService.SaveCostEntry(costEntry, user.Id, ct);
+            var dto = await _costEntriesService.SaveCostEntry(costEntry, userId, ct);
 
             if (!dto.IsSuccess)
             {
                 SetError(dto.AppError);
 
                 // TODO ensure we are not override the error above. Can allow for multiple error messages.
-                var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+                var errors = await PopulateCreateViewModelSelectLists(vm, userId, activeOrg.ID, ct);
 
                 if (!string.IsNullOrEmpty(errors))
                 {
@@ -267,16 +266,16 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costEntriesService.GetCostEntryAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _costEntriesService.GetCostEntryAndRelatedFields(id.Value, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -294,7 +293,7 @@ namespace VontaGenta.Controllers
 
             dto.CostEntry.MapTo(vm);
 
-            var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+            var errors = await PopulateCreateViewModelSelectLists(vm, userId, activeOrg.ID, ct);
 
             if (!string.IsNullOrEmpty(errors))
             {
@@ -310,9 +309,9 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(int id, CostEntryFormViewModel vm, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
@@ -321,7 +320,7 @@ namespace VontaGenta.Controllers
 
             if (!ModelState.IsValid)
             {
-                var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+                var errors = await PopulateCreateViewModelSelectLists(vm, userId, activeOrg.ID, ct);
 
                 if (!string.IsNullOrEmpty(errors))
                 {
@@ -338,7 +337,7 @@ namespace VontaGenta.Controllers
 
                 vm.MapTo(editedCostEntry);
 
-                var dto = await _costEntriesService.UpdateCostEntry(editedCostEntry, user.Id, ct);
+                var dto = await _costEntriesService.UpdateCostEntry(editedCostEntry, userId, ct);
 
                 if (!dto.IsSuccess)
                 {
@@ -363,16 +362,16 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costEntriesService.GetCostEntryAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _costEntriesService.GetCostEntryAndRelatedFields(id.Value, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -398,16 +397,16 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(int id, int? year, int? month, int? page, int? itemsPerPage, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var deleteDto = await _costEntriesService.DeleteCostEntry(id, user.Id, ct);
+            var deleteDto = await _costEntriesService.DeleteCostEntry(id, userId, ct);
 
             if (!deleteDto.IsSuccess)
             {
