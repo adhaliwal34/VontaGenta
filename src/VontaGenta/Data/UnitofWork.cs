@@ -1,4 +1,5 @@
 using System.Data;
+using Microsoft.AspNetCore.Identity;
 using Npgsql;
 
 namespace VontaGenta.Data
@@ -41,7 +42,8 @@ namespace VontaGenta.Data
         public IUserOrgsRepo UserOrgs => _lazyUserOrgs.Value;
 
         public UnitOfWork(IConfiguration config,
-            ILoggerFactory loggerFactory)
+            ILoggerFactory loggerFactory,
+            ILookupNormalizer lookupNormalizer)
         {
             _connectionString = config["ConnectionStrings:ApplicationDbContext"] ?? throw new InvalidOperationException("Connection string not found");
             _connection = new NpgsqlConnection(_connectionString);
@@ -49,7 +51,7 @@ namespace VontaGenta.Data
 
             // Lazy instantiation — repo only created when .Value is first accessed
             _lazyApplicationUsers = new Lazy<IApplicationUsersRepo>(() =>
-                new ApplicationUsersRepo(this, loggerFactory.CreateLogger<ApplicationUsersRepo>()));
+                new ApplicationUsersRepo(this, lookupNormalizer, loggerFactory.CreateLogger<ApplicationUsersRepo>()));
 
             _lazyClients = new Lazy<IClientsRepo>(() =>
                 new ClientsRepo(this, loggerFactory.CreateLogger<ClientsRepo>()));

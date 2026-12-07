@@ -68,6 +68,7 @@
     "normalizedemail",
     "normalizedname",
     "normalizedusername",
+    "Normalizer",
     "npgsql",
     "orgid",
     "orginvites",
