@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Mapping;
 using VontaGenta.Models;
@@ -13,16 +12,16 @@ namespace VontaGenta.Controllers
     [Authorize]
     public class ProjectsController : BaseController
     {
-        private readonly IAppUserRepo _appUserRepo;
+        private readonly ICurrentUser _currentUser;
         private readonly IProjectsService _projectsService;
         private readonly IClientsService _clientsService;
 
-        public ProjectsController(IAppUserRepo appUserRepo,
+        public ProjectsController(ICurrentUser currentUser,
             IProjectsService projectsService,
             IUserOrgsService userOrgsService,
             IClientsService clientsService) : base(userOrgsService)
         {
-            _appUserRepo = appUserRepo;
+            _currentUser = currentUser;
             _projectsService = projectsService;
             _clientsService = clientsService;
         }
@@ -33,16 +32,16 @@ namespace VontaGenta.Controllers
             // This action is often redirected to with status messages and should maintain that data.
             var existingStatus = GetStatus();
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _projectsService.GetProjectsForMemberOrg(user.Id, activeOrg.ID, ct);
+            var dto = await _projectsService.GetProjectsForMemberOrg(userId, activeOrg.ID, ct);
 
             if (!dto.IsSuccess)
             {
@@ -71,16 +70,16 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _projectsService.GetProjectAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _projectsService.GetProjectAndRelatedFields(id.Value, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -100,16 +99,16 @@ namespace VontaGenta.Controllers
         {
             var vm = new ProjectFormViewModel();
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+            var errors = await PopulateCreateViewModelSelectLists(vm, userId, activeOrg.ID, ct);
 
             if (!string.IsNullOrEmpty(errors))
             {
@@ -125,9 +124,9 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(ProjectFormViewModel vm, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
@@ -136,7 +135,7 @@ namespace VontaGenta.Controllers
 
             if (!ModelState.IsValid)
             {
-                var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+                var errors = await PopulateCreateViewModelSelectLists(vm, userId, activeOrg.ID, ct);
 
                 // TODO ensure model errors not overwritten.
                 if (!string.IsNullOrEmpty(errors))
@@ -149,16 +148,16 @@ namespace VontaGenta.Controllers
 
             var project = new Project
             {
-                AppUserID = user.Id
+                AppUserID = userId
             };
 
             vm.MapTo(project);
 
-            var dto = await _projectsService.SaveProject(project, user.Id, ct);
+            var dto = await _projectsService.SaveProject(project, userId, ct);
 
             if (!dto.IsSuccess)
             {
-                var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+                var errors = await PopulateCreateViewModelSelectLists(vm, userId, activeOrg.ID, ct);
 
                 // TODO ensure model errors not overwritten.
                 if (!string.IsNullOrEmpty(errors))
@@ -180,9 +179,9 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
@@ -191,7 +190,7 @@ namespace VontaGenta.Controllers
 
             var vm = new ProjectFormViewModel();
 
-            var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+            var errors = await PopulateCreateViewModelSelectLists(vm, userId, activeOrg.ID, ct);
 
             if (!string.IsNullOrEmpty(errors))
             {
@@ -199,7 +198,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction(nameof(Index));
             }
 
-            var dto = await _projectsService.GetProjectAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _projectsService.GetProjectAndRelatedFields(id.Value, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -217,9 +216,9 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(int id, ProjectFormViewModel vm, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
@@ -234,7 +233,7 @@ namespace VontaGenta.Controllers
 
                     vm.MapTo(editedProject);
 
-                    var dto = await _projectsService.UpdateProject(editedProject, user.Id, ct);
+                    var dto = await _projectsService.UpdateProject(editedProject, userId, ct);
 
                     if (!dto.IsSuccess)
                     {
@@ -250,7 +249,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction(nameof(Index));
             }
 
-            var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+            var errors = await PopulateCreateViewModelSelectLists(vm, userId, activeOrg.ID, ct);
 
             if (!string.IsNullOrEmpty(errors))
             {
@@ -269,16 +268,16 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _projectsService.GetProjectAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _projectsService.GetProjectAndRelatedFields(id.Value, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -298,16 +297,16 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(int id, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var deleteDto = await _projectsService.DeleteProject(id, user.Id, ct);
+            var deleteDto = await _projectsService.DeleteProject(id, userId, ct);
 
             if (!deleteDto.IsSuccess)
             {
