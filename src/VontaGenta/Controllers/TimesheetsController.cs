@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Mapping;
 using VontaGenta.Models;
@@ -13,20 +12,23 @@ namespace VontaGenta.Controllers
     [Authorize]
     public class TimesheetsController : BaseController
     {
-        private readonly IAppUserRepo _appUserRepo;
+        private readonly ICurrentUser _currentUser;
+        private readonly IApplicationUsersService _applicationUsersService;
         private readonly ITimesheetsService _timesheetsService;
         private readonly IProjectsService _projectsService;
         private readonly IAppTimeZonesService _appTimeZonesService;
         private readonly IConfiguration _config;
 
-        public TimesheetsController(IAppUserRepo appUserRepo,
+        public TimesheetsController(ICurrentUser currentUser,
+            IApplicationUsersService applicationUsersService,
             ITimesheetsService timesheetsService,
             IProjectsService projectsService,
             IUserOrgsService userOrgsService,
             IAppTimeZonesService appTimeZonesService,
             IConfiguration config) : base(userOrgsService)
         {
-            _appUserRepo = appUserRepo;
+            _currentUser = currentUser;
+            _applicationUsersService = applicationUsersService;
             _timesheetsService = timesheetsService;
             _projectsService = projectsService;
             _appTimeZonesService = appTimeZonesService;
@@ -45,7 +47,11 @@ namespace VontaGenta.Controllers
                 // Don't redirect from here. No sensible place to redirect to.
             }
 
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
+            var user = await GetCurrentUserOrSignOut(_currentUser, _applicationUsersService, ct);
+            if (user == null)
+            {
+                return Challenge();
+            }
 
             var activeOrg = await GetActiveOrgSetName(user.Id, ct);
 
@@ -91,8 +97,11 @@ namespace VontaGenta.Controllers
         // GET: Timesheets/Create
         public async Task<IActionResult> Create(DateTime? filterByDate, CancellationToken ct)
         {
-
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
+            var user = await GetCurrentUserOrSignOut(_currentUser, _applicationUsersService, ct);
+            if (user == null)
+            {
+                return Challenge();
+            }
 
             var activeOrg = await GetActiveOrgSetName(user.Id, ct);
 
@@ -143,7 +152,11 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(TimesheetFormViewModel vm, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
+            var user = await GetCurrentUserOrSignOut(_currentUser, _applicationUsersService, ct);
+            if (user == null)
+            {
+                return Challenge();
+            }
 
             var activeOrg = await GetActiveOrgSetName(user.Id, ct);
 
@@ -212,7 +225,11 @@ namespace VontaGenta.Controllers
         // GET: Timesheets/Details/5
         public async Task<IActionResult> Details(int? id, DateTime? filterByDate, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
+            var user = await GetCurrentUserOrSignOut(_currentUser, _applicationUsersService, ct);
+            if (user == null)
+            {
+                return Challenge();
+            }
 
             var activeOrg = await GetActiveOrgSetName(user.Id, ct);
 
@@ -241,7 +258,11 @@ namespace VontaGenta.Controllers
         // GET: Timesheets/Edit/5
         public async Task<IActionResult> Edit(int? id, DateTime? filterByDate, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
+            var user = await GetCurrentUserOrSignOut(_currentUser, _applicationUsersService, ct);
+            if (user == null)
+            {
+                return Challenge();
+            }
 
             var activeOrg = await GetActiveOrgSetName(user.Id, ct);
 
@@ -281,8 +302,11 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(int id, TimesheetFormViewModel vm, CancellationToken ct)
         {
-
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
+            var user = await GetCurrentUserOrSignOut(_currentUser, _applicationUsersService, ct);
+            if (user == null)
+            {
+                return Challenge();
+            }
 
             var activeOrg = await GetActiveOrgSetName(user.Id, ct);
 
@@ -331,7 +355,11 @@ namespace VontaGenta.Controllers
         // GET: Timesheets/Delete/5
         public async Task<IActionResult> Delete(int? id, DateTime? filterByDate, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
+            var user = await GetCurrentUserOrSignOut(_currentUser, _applicationUsersService, ct);
+            if (user == null)
+            {
+                return Challenge();
+            }
 
             var activeOrg = await GetActiveOrgSetName(user.Id, ct);
 
@@ -362,16 +390,16 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(int id, DateTime? filterByDate, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _timesheetsService.DeleteTimesheet(id, user.Id, ct);
+            var dto = await _timesheetsService.DeleteTimesheet(id, userId, ct);
 
             if (!dto.IsSuccess)
             {

@@ -1,4 +1,6 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using VontaGenta.Entities;
 using VontaGenta.Models;
@@ -146,5 +148,23 @@ namespace VontaGenta.Controllers
 
         #endregion
 
+        // Load the logged-in user from the db. If the cookie is valid but the user has been
+        // removed, sign them out and return null. The caller should then return Challenge().
+        protected async Task<ApplicationUser?> GetCurrentUserOrSignOut(
+            ICurrentUser currentUser,
+            IApplicationUsersService applicationUsersService,
+            CancellationToken ct)
+        {
+            var userId = currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
+
+            var user = await applicationUsersService.GetAppUserAndRelatedFields(userId, ct);
+
+            if (user == null)
+            {
+                await HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+            }
+
+            return user;
+        }
     }
 }

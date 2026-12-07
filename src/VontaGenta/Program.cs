@@ -39,6 +39,10 @@ builder.Services.AddControllersWithViews();
 
 builder.Services.AddAppTimeZonesServices();
 
+builder.Services.AddApplicationUsersServices();
+
+builder.Services.AddCurrentUsersServices();
+
 builder.Services.AddAppUsersServices();
 
 builder.Services.AddClientsServices();

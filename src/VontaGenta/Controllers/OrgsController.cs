@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Mapping;
 using VontaGenta.Models;
@@ -12,20 +11,20 @@ namespace VontaGenta.Controllers
     public class OrgsController : BaseController
     {
         private readonly IOrgsService _orgsService;
-        private readonly IAppUserRepo _appUserRepo;
+        private readonly ICurrentUser _currentUser;
         private readonly IOrgInvitesService _orgInvitesService;
         private readonly ICurrenciesService _currenciesService;
         private readonly IUserOrgsService _userOrgsService;
 
         public OrgsController(IOrgsService orgsService,
             IUserOrgsService userOrgsService,
-            IAppUserRepo appUserRepo,
+            ICurrentUser currentUser,
             IOrgInvitesService orgInvitesService,
             ICurrenciesService currenciesService) : base(userOrgsService)
         {
             _orgsService = orgsService;
             _userOrgsService = userOrgsService;
-            _appUserRepo = appUserRepo;
+            _currentUser = currentUser;
             _orgInvitesService = orgInvitesService;
             _currenciesService = currenciesService;
         }
@@ -33,9 +32,9 @@ namespace VontaGenta.Controllers
         // GET: Orgs
         public async Task<IActionResult> Index(CancellationToken ct, int error = 0)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var dto = await _orgsService.GetOrgs(user.Id, ct);
+            var dto = await _orgsService.GetOrgs(userId, ct);
 
             var vm = new OrgIndexViewModel();
 
@@ -45,7 +44,7 @@ namespace VontaGenta.Controllers
                 return View(vm);
             }
 
-            var orgInvitesDto = await _orgInvitesService.GetAllInvitesToUser(user.Id, ct);
+            var orgInvitesDto = await _orgInvitesService.GetAllInvitesToUser(userId, ct);
 
             if (orgInvitesDto.IsSuccess)
             {
@@ -57,12 +56,12 @@ namespace VontaGenta.Controllers
                 // Continue execution. Not necessary to stop display of page.
             }
 
-            foreach (var item in dto.List.Where(t => t.AppUserID == user.Id).ToList())
+            foreach (var item in dto.List.Where(t => t.AppUserID == userId).ToList())
             {
                 vm.OrgsOwned.Add(item.ToDetailsViewModel());
             }
 
-            foreach (var item in dto.List.Where(t => t.AppUserID != user.Id).ToList())
+            foreach (var item in dto.List.Where(t => t.AppUserID != userId).ToList())
             {
                 vm.OrgsJoined.Add(item.ToDetailsViewModel());
             }
@@ -84,9 +83,9 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> SetActiveOrg(int id, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var dto = await _userOrgsService.SetActiveOrg(user.Id, id, ct);
+            var dto = await _userOrgsService.SetActiveOrg(userId, id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -107,9 +106,9 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var dto = await _orgsService.GetOrgAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _orgsService.GetOrgAndRelatedFields(id.Value, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -132,7 +131,7 @@ namespace VontaGenta.Controllers
                 SetError(orgMembersDto.AppError);
             }
 
-            vm.ShowEditLink = dto.Org.AppUserID == user.Id;
+            vm.ShowEditLink = dto.Org.AppUserID == userId;
 
             return View(vm);
         }
@@ -150,15 +149,15 @@ namespace VontaGenta.Controllers
         {
             if (ModelState.IsValid)
             {
-                var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+                var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
                 var org = new Org();
 
                 vm.MapTo(org);
 
-                org.AppUserID = user.Id;
+                org.AppUserID = userId;
 
-                var dto = await _orgsService.SaveOrg(org, user.Id, ct);
+                var dto = await _orgsService.SaveOrg(org, userId, ct);
 
                 if (!dto.IsSuccess)
                 {
@@ -181,16 +180,16 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _orgsService.GetOrgAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _orgsService.GetOrgAndRelatedFields(id.Value, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -220,9 +219,9 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(int id, OrgEditViewModel vm, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
@@ -232,7 +231,7 @@ namespace VontaGenta.Controllers
             if (!ModelState.IsValid)
             {
                 // UserName is display only and is not posted back, so load it again for the page heading.
-                var orgDto = await _orgsService.GetOrgAndRelatedFields(id, user.Id, ct);
+                var orgDto = await _orgsService.GetOrgAndRelatedFields(id, userId, ct);
 
                 if (!orgDto.IsSuccess)
                 {
@@ -251,7 +250,7 @@ namespace VontaGenta.Controllers
 
                 vm.MapTo(editedOrg);
 
-                var dto = await _orgsService.UpdateOrg(editedOrg, user.Id, ct);
+                var dto = await _orgsService.UpdateOrg(editedOrg, userId, ct);
 
                 if (!dto.IsSuccess)
                 {
@@ -278,16 +277,16 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _orgsService.GetOrgAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _orgsService.GetOrgAndRelatedFields(id.Value, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -307,16 +306,16 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(int id, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _orgsService.DeleteOrg(id, user.Id, ct);
+            var dto = await _orgsService.DeleteOrg(id, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -335,16 +334,16 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _orgsService.GetOrg(id.Value, user.Id, ct);
+            var dto = await _orgsService.GetOrg(id.Value, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -363,16 +362,16 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> AddInvites(int id, string emailsToInvite, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _orgInvitesService.AddOrgInvites(id, user.Id, emailsToInvite, ct);
+            var dto = await _orgInvitesService.AddOrgInvites(id, userId, emailsToInvite, ct);
 
             if (!dto.IsSuccess)
             {
@@ -390,9 +389,9 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> AcceptInvite(int id, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var dto = await _orgInvitesService.AcceptOrgInvite(id, user.Id, ct);
+            var dto = await _orgInvitesService.AcceptOrgInvite(id, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -408,16 +407,16 @@ namespace VontaGenta.Controllers
 
         public async Task<IActionResult> DeleteInviteConfirmation(int id, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _orgInvitesService.GetOrgInviteToUser(id, user.Id, ct);
+            var dto = await _orgInvitesService.GetOrgInviteToUser(id, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -435,16 +434,16 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteInvite(int id, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _orgInvitesService.DeleteOrgInvite(id, user.Id, ct);
+            var dto = await _orgInvitesService.DeleteOrgInvite(id, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -466,16 +465,16 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _orgsService.GetOrgAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _orgsService.GetOrgAndRelatedFields(id.Value, userId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -495,16 +494,16 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> LeaveConfirmed(int id, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+            var userId = _currentUser.UserId ?? throw new InvalidOperationException("Logged in user not found");
 
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
+            var activeOrg = await GetActiveOrgSetName(userId, ct);
 
             if (activeOrg == null)
             {
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _userOrgsService.LeaveOrg(user.Id, id, ct);
+            var dto = await _userOrgsService.LeaveOrg(userId, id, ct);
 
             if (!dto.IsSuccess)
             {

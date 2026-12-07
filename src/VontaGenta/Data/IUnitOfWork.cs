@@ -5,6 +5,7 @@ namespace VontaGenta.Data
 {
     public interface IUnitOfWork : IAsyncDisposable
     {
+        IApplicationUsersRepo ApplicationUsers { get; }
         IClientsRepo Clients { get; }
         IProjectsRepo Projects { get; }
         ICostEntriesRepo CostEntries { get; }
