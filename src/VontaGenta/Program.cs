@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
+using VontaGenta.Commands;
 using VontaGenta.Data;
 using VontaGenta.DependencyInjection;
 using VontaGenta.Entities;
@@ -65,6 +66,13 @@ builder.Services.AddUnitOfWorkServices();
 
 
 var app = builder.Build();
+
+// `dotnet run -- create-user` adds a user and exits instead of starting the site.
+if (CreateUserCommand.IsRequested(args))
+{
+    Environment.ExitCode = await CreateUserCommand.RunAsync(app.Services);
+    return;
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

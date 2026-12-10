@@ -1,0 +1,38 @@
+# Copy to terraform.tfvars (gitignored) and fill in.
+
+subscription_id = "00000000-0000-0000-0000-000000000000"
+
+name        = "vontagenta"
+environment = "dev"
+location    = "canadacentral"
+
+# Your public IP, so init-db.sh and create-user.sh can reach PostgreSQL. Find it with:
+#   curl -s https://api.ipify.org
+allowed_client_ips = []
+
+# --- Registration -----------------------------------------------------------
+# With registration off, the site needs no email or hCaptcha settings. Create
+# a user with infra/scripts/create-user.sh instead.
+#
+# With registration on, every setting in the email and hCaptcha sections below
+# is required. terraform plan fails if a secret is missing.
+registration_enabled = false
+
+# --- Email (AWS SES SMTP) ---------------------------------------------------
+# Used for registration confirmations, password resets and email changes.
+# from_email must be an identity verified in SES, in the same region as the
+# endpoint.
+# from_email        = "no-reply@example.com"
+# ses_smtp_endpoint = "email-smtp.us-east-1.amazonaws.com"
+# ses_smtp_port     = "587"
+
+# --- hCaptcha ---------------------------------------------------------------
+# The site key is public (it's sent to the browser). Its secret is below.
+# hcaptcha_site_key = ""
+
+# --- Secrets ----------------------------------------------------------------
+# Prefer passing these as environment variables instead of writing them here,
+# e.g.  export TF_VAR_ses_smtp_password=...
+# ses_smtp_username = ""
+# ses_smtp_password = ""
+# hcaptcha_secret   = ""
