@@ -131,7 +131,7 @@ confirmed, so you can sign in straight away. After you sign in, create an org.
 
 - **Logs:** Serilog writes to `/home/LogFiles/vontagenta/`. Run `az webapp log tail -g <rg> -n <app>`
   to stream them, or browse the files in Kudu.
-- **Tearing down:** run `terraform destroy`.
+- **Tearing down:** run `terraform -chdir=infra/terraform destroy` from the repo root in any shell.
 
 ## Hardening for production
 

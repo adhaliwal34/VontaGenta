@@ -6,7 +6,8 @@ name        = "vontagenta"
 environment = "dev"
 location    = "canadacentral"
 
-# Your public IP, so init-db.sh and create-user.sh can reach PostgreSQL. Find it with:
+# Your public IP (enclosed in double quotes), so init-db.sh
+# and create-user.sh can reach PostgreSQL. Find it with:
 #   curl -s https://api.ipify.org
 allowed_client_ips = []
 
