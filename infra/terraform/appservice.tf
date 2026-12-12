@@ -85,14 +85,10 @@ resource "azurerm_linux_web_app" "main" {
     Serilog__WriteTo__0__Args__path = "/home/LogFiles/vontagenta/app-log-.txt"
   }
 
-  logs {
-    http_logs {
-      file_system {
-        retention_in_days = 7
-        retention_in_mb   = 35
-      }
-    }
-  }
+  # No logs block. Its http_logs (web server logs) are Windows-only, so it did
+  # nothing here, and the provider writes it in a separate call after creating
+  # the site, which restarted the new site. Container and Serilog logs don't
+  # depend on it.
 
   tags = local.tags
 
