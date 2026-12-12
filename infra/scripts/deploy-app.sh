@@ -40,9 +40,35 @@ else
   (cd "$out_dir" && "$py_bin" -m zipfile -c "$zip_path" .)
 fi
 
-echo "==> Deploying to $app ($rg)"
-az webapp deploy --resource-group "$rg" --name "$app" \
-  --src-path "$zip_path" --type zip --clean true --restart true
-
 host="$(az webapp show -g "$rg" -n "$app" --query defaultHostName -o tsv | tr -d '\r')"
-echo "==> Done: https://$host"
+
+# A deploy that lands while the site is restarting is lost when the restart
+# finishes, so wait until the site answers before pushing.
+wait_for_site() {
+  local deadline=$((SECONDS + 600)) code
+  echo "==> Waiting for https://$host to respond"
+  while (( SECONDS < deadline )); do
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "https://$host/" || true)"
+    if [[ "$code" =~ ^[234] ]]; then
+      return 0
+    fi
+    echo "    not ready (HTTP ${code:-none}), retrying in 15s"
+    sleep 15
+  done
+  echo "Site didn't respond within 10 minutes; trying the deploy anyway." >&2
+}
+
+max_attempts=2
+for attempt in $(seq 1 "$max_attempts"); do
+  wait_for_site
+  echo "==> Deploying to $app ($rg), attempt $attempt of $max_attempts"
+  if az webapp deploy --resource-group "$rg" --name "$app" \
+    --src-path "$zip_path" --type zip --clean true --restart true; then
+    echo "==> Done: https://$host"
+    exit 0
+  fi
+done
+
+echo "Deploy failed after $max_attempts attempts. Check the startup logs:" >&2
+echo "  az webapp log download -g $rg -n $app" >&2
+exit 1
