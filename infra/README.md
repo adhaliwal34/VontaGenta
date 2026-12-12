@@ -15,7 +15,7 @@ The web app never sees a secret in plain text. Its app settings are
 such as `ConnectionStrings__ApplicationDbContext = @Microsoft.KeyVault(...)`.
 They override the same keys that `appsettings.json` uses locally.
 
-At the default SKUs, the environment costs roughly 25–35 USD a month. Destroy it when
+At the default SKUs in UK South, the environment costs roughly £24–28 a month. Destroy it when
 you're done.
 
 ## Prerequisites

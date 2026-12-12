@@ -28,7 +28,7 @@ variable "environment" {
 variable "location" {
   description = "Azure region."
   type        = string
-  default     = "canadacentral"
+  default     = "uksouth"
 }
 
 variable "tags" {
