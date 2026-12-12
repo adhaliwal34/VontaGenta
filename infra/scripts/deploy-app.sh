@@ -33,7 +33,9 @@ echo "==> Zipping"
 if command -v zip >/dev/null 2>&1; then
   (cd "$out_dir" && zip -qr "$zip_path" .)
 else
-  py_bin="$(command -v python3 || command -v py || command -v python)"
+  # Try py first: on Windows, python3/python are often Microsoft Store stubs
+  # that `command -v` finds but that don't run Python.
+  py_bin="$(command -v py || command -v python3 || command -v python)"
   # Entries must sit at the zip root, so zip "." from inside the folder.
   (cd "$out_dir" && "$py_bin" -m zipfile -c "$zip_path" .)
 fi
