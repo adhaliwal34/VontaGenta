@@ -36,7 +36,10 @@ resource "azurerm_linux_web_app" "main" {
     ftps_state          = "Disabled"
     minimum_tls_version = "1.2"
     http2_enabled       = true
-    app_command_line    = "dotnet VontaGenta.dll"
+    # No app_command_line: the .NET image runs the DLL named by the
+    # *.runtimeconfig.json in wwwroot. A fixed "dotnet VontaGenta.dll" makes the
+    # site crash-loop between `terraform apply` and the first deploy, because
+    # wwwroot is still empty.
 
     application_stack {
       dotnet_version = "10.0"
