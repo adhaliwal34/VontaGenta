@@ -24,7 +24,7 @@ you're done.
 - [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli), signed in with `az login`
 - `psql` 14 or later, needed only once to set up the database (see step 2)
 - .NET SDK from [global.json](../global.json), used to build the app for deploys
-- A bash shell to run the two scripts in [scripts/](scripts/). On Windows, use
+- A bash shell to run the scripts in [scripts/](scripts/). On Windows, use
   **Git Bash**, which comes with Git for Windows. macOS, Linux, WSL and Azure
   Cloud Shell already have bash.
 
@@ -33,7 +33,7 @@ you're done.
 | Step | Shell |
 | --- | --- |
 | `terraform` and `az` commands | Any shell: PowerShell, Command Prompt or Git Bash |
-| `infra/scripts/init-db.sh`, `infra/scripts/deploy-app.sh` and `infra/scripts/create-user.sh` | Git Bash only. They are bash scripts and don't run in PowerShell |
+| `infra/scripts/init-db.sh`, `infra/scripts/deploy-app.sh`, `infra/scripts/create-user.sh` and `infra/scripts/costs.sh` | Git Bash only. They are bash scripts and don't run in PowerShell |
 
 The commands in this README are written for bash. If you use Git Bash for
 everything, you can copy them as they are. The tools the scripts call
@@ -131,6 +131,14 @@ confirmed, so you can sign in straight away. After you sign in, create an org.
 
 - **Logs:** Serilog writes to `/home/LogFiles/vontagenta/`. Run `az webapp log tail -g <rg> -n <app>`
   to stream them, or browse the files in Kudu.
+- **Costs:** run `bash infra/scripts/costs.sh` in Git Bash to see month-to-date
+  costs by resource group. It calls the Cost Management API, so it's much faster
+  than the portal's cost analysis pages. Options include `--by service`,
+  `--period last-month`, `--from`/`--to`, `--daily`, `--rg <name>` and
+  `--forecast`. Run it with `--help` for the full list. Cost data lags 8–24
+  hours, and the API is rate-limited, so the script retries if it gets a 429
+  error. Your account needs the Cost Management Reader or Reader role on the
+  subscription.
 - **Tearing down:** run `terraform -chdir=infra/terraform destroy` from the repo root in any shell.
 
 ## Hardening for production
