@@ -6,7 +6,7 @@ app to it.
 | Resource | Purpose |
 | --- | --- |
 | Resource group `rg-<name>-<env>` | Holds everything; delete it to remove the environment |
-| App Service plan (Linux, B1) and Web App (.NET 10) | Runs the app, HTTPS only, system-assigned identity |
+| App Service plan (Linux, B1) and Web App (.NET 10) | Runs the app, HTTPS only, user-assigned identity |
 | PostgreSQL Flexible Server (B1ms, v16) and `vonta_genta_db` | App database |
 | Key Vault (RBAC) | DB passwords, connection string, SES and hCaptcha secrets |
 

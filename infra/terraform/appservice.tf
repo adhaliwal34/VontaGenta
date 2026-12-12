@@ -16,6 +16,17 @@ locals {
   }
 }
 
+# User-assigned, so it exists and can be granted Key Vault access before the
+# web app is created. A system-assigned identity only appears with the site,
+# so the site would first start with unresolved Key Vault references, then
+# restart once access arrived. A deploy landing during that restart is lost.
+resource "azurerm_user_assigned_identity" "webapp" {
+  name                = "id-${local.base}"
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+  tags                = local.tags
+}
+
 resource "azurerm_linux_web_app" "main" {
   name                = "app-${local.base}-${local.suffix}"
   resource_group_name = azurerm_resource_group.main.name
@@ -28,8 +39,12 @@ resource "azurerm_linux_web_app" "main" {
   webdeploy_publish_basic_authentication_enabled = false
 
   identity {
-    type = "SystemAssigned"
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.webapp.id]
   }
+  # Without this, App Service resolves Key Vault references with a
+  # system-assigned identity, which this site doesn't have.
+  key_vault_reference_identity_id = azurerm_user_assigned_identity.webapp.id
 
   site_config {
     always_on           = var.app_service_sku != "F1"
@@ -80,4 +95,8 @@ resource "azurerm_linux_web_app" "main" {
   }
 
   tags = local.tags
+
+  # The app settings already wait for the secrets, which wait for this. Kept
+  # explicit so the site can't start before its Key Vault access works.
+  depends_on = [time_sleep.kv_rbac]
 }

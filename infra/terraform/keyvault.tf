@@ -23,15 +23,21 @@ resource "azurerm_role_assignment" "kv_deployer" {
 }
 
 # The web app's managed identity can read secrets for Key Vault references.
+# Granted before the web app exists (see appservice.tf).
 resource "azurerm_role_assignment" "kv_webapp" {
   scope                = azurerm_key_vault.main.id
   role_definition_name = "Key Vault Secrets User"
-  principal_id         = azurerm_linux_web_app.main.identity[0].principal_id
+  principal_id         = azurerm_user_assigned_identity.webapp.principal_id
+  principal_type       = "ServicePrincipal"
 }
 
-# RBAC assignments take a little while to take effect.
+# RBAC assignments take a little while to take effect. The secrets and the
+# web app both wait on this.
 resource "time_sleep" "kv_rbac" {
-  depends_on      = [azurerm_role_assignment.kv_deployer]
+  depends_on = [
+    azurerm_role_assignment.kv_deployer,
+    azurerm_role_assignment.kv_webapp,
+  ]
   create_duration = "60s"
 }
 
