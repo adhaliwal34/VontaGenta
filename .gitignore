@@ -45,3 +45,15 @@ appsettings.*
 
 # Logs
 [Ll]ogs/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+
+# Azure deploy script output
+infra/.publish/
+infra/.publish.zip
