@@ -101,6 +101,22 @@ namespace VontaGenta.Data
             _transaction = await _connection.BeginTransactionAsync(level, ct);
         }
 
+        public async Task<T> ExecuteInTransactionAsync<T>(
+            int orgId, Func<Task<T>> work,
+            IsolationLevel level = IsolationLevel.ReadCommitted, CancellationToken ct = default)
+        {
+            await BeginTransactionAsync(orgId, level, ct);
+            try
+            {
+                return await work();
+            }
+            catch
+            {
+                await RollbackAsync(CancellationToken.None); // ct may already be cancelled; the rollback must still run
+                throw;
+            }
+        }
+
         public async Task BeginTransactionAsync(
                 int orgId,
                 IsolationLevel level = IsolationLevel.ReadCommitted,

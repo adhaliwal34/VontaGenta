@@ -13,7 +13,6 @@ namespace VontaGenta.Data
         Task<int> UpdateProject(Project project, CancellationToken ct, NpgsqlTransaction? tx = null);
         Task<int> DeleteProject(Project project, CancellationToken ct, NpgsqlTransaction? tx = null);
         Task<bool> AllowGetProject(int projectId, string userId, CancellationToken ct);
-        Task<bool> AllowCreateProject(int clientId, string userId, CancellationToken ct);
         Task<bool> AllowUpdateProject(int projectId, string userId, CancellationToken ct);
     }
 }

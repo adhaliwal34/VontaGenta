@@ -8,7 +8,7 @@ namespace VontaGenta.Services
         Task<GetProjectsDTO> GetProjectsForMemberOrg(string userId, int orgId, CancellationToken ct);
         Task<GetProjectDTO> GetProject(int id, string userId, CancellationToken ct);
         Task<GetProjectDTO> GetProjectAndRelatedFields(int id, string userId, CancellationToken ct);
-        Task<SaveProjectDTO> SaveProject(Project project, string userId, CancellationToken ct);
+        Task<SaveProjectDTO> SaveProject(int activeOrgId, Project project, string userId, CancellationToken ct);
         Task<UpdateProjectDTO> UpdateProject(Project project, string userId, CancellationToken ct);
     }
 }

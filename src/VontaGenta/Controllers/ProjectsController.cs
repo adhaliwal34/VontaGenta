@@ -149,12 +149,13 @@ namespace VontaGenta.Controllers
 
             var project = new Project
             {
-                AppUserID = user.Id
+                AppUserID = user.Id,
+                OrgID = activeOrg.ID
             };
 
             vm.MapTo(project);
 
-            var dto = await _projectsService.SaveProject(project, user.Id, ct);
+            var dto = await _projectsService.SaveProject(activeOrg.ID, project, user.Id, ct);
 
             if (!dto.IsSuccess)
             {

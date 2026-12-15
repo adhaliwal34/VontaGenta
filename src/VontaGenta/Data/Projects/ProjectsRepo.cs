@@ -18,7 +18,7 @@ namespace VontaGenta.Data
          * Get the projects created under an org the user is a member of.
          * If they created a project under an org but now are no longer
          * a member of the org, do not show that project.
-         * 
+         *
          * Note, the permissions for which projects a user can see are
          * hard-coded into the SQL.
          *
@@ -173,28 +173,24 @@ namespace VontaGenta.Data
                 return 0;
             }
 
-            try
-            {
-                var tran = tx ?? Transaction;
+            var tran = tx ?? Transaction;
 
-                var parameters = new { project.Name, project.Description, project.StartDate, project.EndDate, project.AppUserID, project.ClientID };
-                var sql = @"INSERT INTO projects (name, description, startdate, enddate, appuserid, clientid)
-                            SELECT @Name, @Description, @StartDate, @EndDate, @AppUserID, @ClientID;";
+            var parameters = new { project.Name, project.Description, project.StartDate, project.EndDate, project.AppUserID, project.ClientID, project.OrgID };
+            // Selecting from clients applies the clients RLS policy, so a client
+            // outside the active org is not visible and no row is inserted.
+            var sql = @"INSERT INTO projects (name, description, startdate, enddate, appuserid, clientid, orgid)
+                        SELECT @Name, @Description, @StartDate, @EndDate, @AppUserID, @ClientID, @OrgID
+                        FROM clients
+                        WHERE clients.id = @ClientID;";
 
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct,
-                    transaction: tran
-                );
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct,
+                transaction: tran
+            );
 
-                return await Connection.ExecuteAsync(command);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return 0;
-            }
+            return await Connection.ExecuteAsync(command);
         }
 
         public async Task<int> UpdateProject(Project project, CancellationToken ct, NpgsqlTransaction? tx = null)
@@ -277,35 +273,6 @@ namespace VontaGenta.Data
                             INNER JOIN userorgs ON userorgs.orgid = clients.orgid
                             WHERE userorgs.appuserid = @AppUserId
                                 AND projects.id = @ProjectId;";
-
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct
-                );
-
-                return (await Connection.QueryAsync<bool>(command)).FirstOrDefault();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return false;
-            }
-        }
-
-        // Allow create project if user is an org member.
-        public async Task<bool> AllowCreateProject(int clientId, string userId, CancellationToken ct)
-        {
-            try
-            {
-                var parameters = new { ClientId = clientId, AppUserId = userId };
-                var sql = @"SELECT
-                            true
-                            FROM clients
-                            INNER JOIN orgs ON orgs.id = clients.orgid
-                            INNER JOIN userorgs ON userorgs.orgid = clients.orgid
-                            WHERE clients.id = @ClientId
-                                AND userorgs.appuserid = @AppUserId;";
 
                 var command = new CommandDefinition(
                     sql,
