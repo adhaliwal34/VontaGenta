@@ -10,6 +10,7 @@ ASP.NET Core MVC app on .NET 10 (SDK pinned in [global.json](global.json)) with 
 - Run: `dotnet run --project src/VontaGenta/VontaGenta.csproj`
 - Tests (xUnit, in [tests/VontaGenta.Tests](tests/VontaGenta.Tests)): `dotnet test VontaGenta.sln`
 - Single test: `dotnet test tests/VontaGenta.Tests/VontaGenta.Tests.csproj --filter "FullyQualifiedName~DapperHelperTests"`
+- Browser acceptance tests (Python, pytest and Selenium, in [tests/VontaGenta.Web.AcceptanceTests](tests/VontaGenta.Web.AcceptanceTests)): `python run_tests.py` from that folder with its `.venv` active. They need the `PGHOST`/`PGPORT`/`PGUSER`/`PGPASSWORD` env vars for a superuser, and they create and drop a throwaway database and build and run their own copy of the app. `dotnet test` doesn't run them. See the folder's README.
 
 - Format check: `dotnet format --verify-no-changes VontaGenta.sln` (run `dotnet format VontaGenta.sln` to fix). Keep it passing.
 
@@ -20,7 +21,7 @@ The database seed data is kept in [DatabaseSetup/vonta_genta_db_seed.sql](Databa
 
 ## Architecture
 
-The web app is in `src/VontaGenta` and the xUnit tests in `tests/VontaGenta.Tests`. Paths below are relative to `src/VontaGenta`.
+The web app is in `src/VontaGenta` the xUnit tests in `tests/VontaGenta.Tests` and the browser tests in `tests/VontaGenta.Web.AcceptanceTests`. Paths below are relative to `src/VontaGenta`.
 
 Layering: `Controllers` → `Services` → `Data` (repos) → PostgreSQL. Each feature (Clients, Projects, CostEntries, Revenues, Timesheets, Orgs, ...) has a file set in each layer, plus `Models/<Feature>` (view models), `Mapping/<Feature>Mappings.cs` (manual extension-method mapping, no AutoMapper) and `DependencyInjection/<Feature>ServicesExtensions.cs`. A new feature must be registered with an `Add<Feature>Services()` call in [Program.cs](src/VontaGenta/Program.cs).
 
