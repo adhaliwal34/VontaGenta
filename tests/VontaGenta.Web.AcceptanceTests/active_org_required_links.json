@@ -1,0 +1,42 @@
+[
+  { "path": "/Clients", "method": "GET", "data": {}, "notes": "Clients list", "role": "logged-in" },
+  { "path": "/Clients/Create", "method": "GET", "data": {}, "notes": "Create client form", "role": "logged-in" },
+  { "path": "/Clients/Details/{client_id}", "method": "GET", "data": {}, "notes": "Client details", "role": "logged-in" },
+  { "path": "/Clients/Edit/{client_id}", "method": "GET", "data": { "id": "{client_id}" }, "notes": "Edit client form", "role": "logged-in" },
+  { "path": "/Clients/Delete/{client_id}", "method": "GET", "data": { "id": "{client_id}" }, "notes": "Delete client confirmation", "role": "logged-in" },
+
+  { "path": "/CostCategories", "method": "GET", "data": {}, "notes": "Cost categories list", "role": "logged-in" },
+  { "path": "/CostCategories/Create", "method": "GET", "data": {}, "notes": "Create cost category form", "role": "logged-in" },
+  { "path": "/CostCategories/Details/{cost_category_id}", "method": "GET", "data": { "id": "{cost_category_id}" }, "notes": "Cost category details", "role": "logged-in" },
+  { "path": "/CostCategories/Edit/{cost_category_id}", "method": "GET", "data": { "id": "{cost_category_id}" }, "notes": "Edit cost category form", "role": "logged-in" },
+  { "path": "/CostCategories/Delete/{cost_category_id}", "method": "GET", "data": { "id": "{cost_category_id}" }, "notes": "Delete cost category confirmation", "role": "logged-in" },
+
+  { "path": "/CostEntries", "method": "GET", "data": {}, "notes": "Cost entries list", "role": "logged-in" },
+  { "path": "/CostEntries/List", "method": "GET", "data": {}, "notes": "Cost entries listing", "role": "logged-in" },
+  { "path": "/CostEntries/Create", "method": "GET", "data": {}, "notes": "Create cost entry form", "role": "logged-in" },
+  { "path": "/CostEntries/Details/{cost_entry_id}", "method": "GET", "data": { "id": "{cost_entry_id}" }, "notes": "Cost entry details", "role": "logged-in" },
+  { "path": "/CostEntries/Edit/{cost_entry_id}", "method": "GET", "data": { "id": "{cost_entry_id}" }, "notes": "Edit cost entry form", "role": "logged-in" },
+  { "path": "/CostEntries/Delete/{cost_entry_id}", "method": "GET", "data": { "id": "{cost_entry_id}" }, "notes": "Delete cost entry confirmation", "role": "logged-in" },
+
+  { "path": "/Orgs/Edit/{org_id}", "method": "GET", "data": { "id": "{org_id}" }, "notes": "Edit organisation form", "role": "logged-in" },
+  { "path": "/Orgs/Delete/{org_id}", "method": "GET", "data": { "id": "{org_id}" }, "notes": "Delete organisation confirmation", "role": "logged-in" },
+  { "path": "/Orgs/Leave/{org_id}", "method": "GET", "data": { "id": "{org_id}" }, "notes": "Leave organisation confirmation", "role": "logged-in" },
+
+  { "path": "/Projects", "method": "GET", "data": {}, "notes": "Projects list", "role": "logged-in" },
+  { "path": "/Projects/Create", "method": "GET", "data": {}, "notes": "Create project form", "role": "logged-in" },
+  { "path": "/Projects/Details/{project_id}", "method": "GET", "data": { "id": "{project_id}" }, "notes": "Project details", "role": "logged-in" },
+  { "path": "/Projects/Edit/{project_id}", "method": "GET", "data": { "id": "{project_id}" }, "notes": "Edit project form", "role": "logged-in" },
+  { "path": "/Projects/Delete/{project_id}", "method": "GET", "data": { "id": "{project_id}" }, "notes": "Delete project confirmation", "role": "logged-in" },
+
+  { "path": "/Revenues", "method": "GET", "data": {}, "notes": "Revenues list", "role": "administrator" },
+  { "path": "/Revenues/Create", "method": "GET", "data": {}, "notes": "Create revenue form", "role": "administrator" },
+  { "path": "/Revenues/Details/{revenue_id}", "method": "GET", "data": { "id": "{revenue_id}" }, "notes": "Revenue details", "role": "administrator" },
+  { "path": "/Revenues/Edit/{revenue_id}", "method": "GET", "data": { "id": "{revenue_id}" }, "notes": "Edit revenue form", "role": "administrator" },
+  { "path": "/Revenues/Delete/{revenue_id}", "method": "GET", "data": { "id": "{revenue_id}" }, "notes": "Delete revenue confirmation", "role": "administrator" },
+
+  { "path": "/Timesheets", "method": "GET", "data": {}, "notes": "Timesheets list", "role": "administrator" },
+  { "path": "/Timesheets/Create", "method": "GET", "data": {}, "notes": "Create timesheet form", "role": "administrator" },
+  { "path": "/Timesheets/Details/{timesheet_id}", "method": "GET", "data": { "id": "{timesheet_id}" }, "notes": "Timesheet details", "role": "administrator" },
+  { "path": "/Timesheets/Edit/{timesheet_id}", "method": "GET", "data": { "id": "{timesheet_id}" }, "notes": "Edit timesheet form", "role": "administrator" },
+  { "path": "/Timesheets/Delete/{timesheet_id}", "method": "GET", "data": { "id": "{timesheet_id}" }, "notes": "Delete timesheet confirmation", "role": "administrator" }
+]

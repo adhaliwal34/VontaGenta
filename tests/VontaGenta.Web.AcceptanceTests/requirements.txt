@@ -1,0 +1,5 @@
+pytest>=9.0
+pytest-html>=4.1
+selenium>=4.20
+webdriver-manager>=4.0
+psycopg[binary]>=3.2
