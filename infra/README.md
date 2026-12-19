@@ -41,8 +41,16 @@ everything, you can copy them as they are. The tools the scripts call
 Windows installers normally add them, but open a new Git Bash window after
 installing so it picks them up.
 
-Your Azure account must be able to create role assignments on the resource group, which needs the
-Owner role or User Access Administrator.
+Terraform creates the resources and two Key Vault role assignments, so the account that runs it
+needs two roles on the subscription:
+
+- **Contributor**, to create and delete the resources.
+- **Role Based Access Control Administrator**, to create the role assignments. Ideally, add a
+  condition to this assignment that lets it grant only *Key Vault Secrets Officer* and *Key Vault
+  Secrets User*.
+
+Owner also works, but it's broader than needed. User Access Administrator alone isn't enough: it
+can grant roles but can't create resources, and it can grant any role, including Owner.
 
 ## 1. Create the infrastructure
 
@@ -127,6 +135,19 @@ database, using the connection string from Key Vault, so your IP must be in
 hashes it, as it does on the Register page. The account's email is marked as
 confirmed, so you can sign in straight away. After you sign in, create an org.
 
+## 5. Close the database firewall to your IP
+
+Only `init-db.sh` and `create-user.sh` connect to PostgreSQL from your machine. Once they've run,
+set `allowed_client_ips = []` in `terraform.tfvars` and apply again, which removes the `client-*`
+firewall rules:
+
+```bash
+terraform -chdir=infra/terraform apply
+```
+
+The web app still reaches the database through the `AllowAzureServices` rule. If you need to run
+either script again later, add your IP back, apply, run the script, and remove the IP again.
+
 ## Operating it
 
 - **Logs:** Serilog writes to `/home/LogFiles/vontagenta/`. Run `az webapp log tail -g <rg> -n <app>`
@@ -148,6 +169,15 @@ These defaults favour quick, cheap review environments. For production:
 - Replace the `AllowAzureServices` firewall rule, which admits any Azure
   tenant's traffic, with VNet integration on the web app and private access
   (delegated subnet and private DNS zone) on PostgreSQL. The plan must be B1 or above.
+- Put the Key Vault behind a private endpoint and turn off public network access on
+  both the Key Vault and PostgreSQL, so neither can be reached from the internet,
+  even by someone with valid credentials.
+- Turn on Microsoft Entra ID authentication on PostgreSQL and have the app connect as
+  its user-assigned managed identity. Then no database password exists to store,
+  leak or rotate, and password authentication can be turned off.
+- Don't leave workstation IPs in `allowed_client_ips` (see step 5).
+- Send Key Vault audit logs and App Service logs to Log Analytics through diagnostic
+  settings, and turn on Microsoft Defender for Cloud.
 - Turn on `purge_protection_enabled` on the Key Vault and use a
   zone-redundant PostgreSQL SKU with `high_availability`.
 - Move Terraform state to a locked remote backend.
