@@ -18,6 +18,29 @@ They override the same keys that `appsettings.json` uses locally.
 At the default SKUs in UK South, the environment costs roughly £24–28 a month. Destroy it when
 you're done.
 
+## Before you start: this is a review environment
+
+This setup is built so you can stand the project up quickly and look around. It isn't hardened
+for production, so treat it as short-lived:
+
+- **Destroy it when you've finished reviewing** (`terraform destroy`, see
+  [Operating it](#operating-it)). That limits both the cost and how long it's exposed.
+- **Use test data only.** Don't put real or personal data in it.
+- **Protect `infra/terraform/terraform.tfstate`.** It holds every generated password in plain
+  text. Don't commit it, share it or copy it anywhere else.
+- **PostgreSQL and Key Vault are reachable from the internet.** PostgreSQL accepts
+  connections from any Azure IP (`AllowAzureServices`) and from the IPs in
+  `allowed_client_ips`, protected by a strong generated password. Key Vault needs an
+  authorised Azure identity.
+- **The account that runs Terraform can read every secret** (Key Vault Secrets Officer) for
+  as long as the environment exists.
+- **There's no monitoring, alerting, audit logging or high availability.** Backups are kept
+  for 7 days. Key Vault purge protection is off, so someone with enough rights can permanently
+  delete secrets straight away instead of waiting out the 7-day soft-delete period.
+
+[Hardening for production](#hardening-for-production) lists what would change for a real
+deployment.
+
 ## Prerequisites
 
 - [Terraform](https://developer.hashicorp.com/terraform/install) 1.9 or later
