@@ -1,0 +1,9 @@
+[pytest]
+addopts = ["--strict-markers"]
+markers = [
+    "requiresDb: the test logs in to the app and uses the test data created for the run.",
+    "activeOrgTest: the test deactivates the test users' orgs.",
+    "activeOrgRedirectOnPostTest: the test POSTs to actions with no active org and expects a redirect to /Orgs?error=1.",
+]
+
+# cSpell:ignore pytest activeOrgTest requiresDb addopts

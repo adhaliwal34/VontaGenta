@@ -1,7 +1,9 @@
 ﻿@page
 @model RegisterModel
+@inject IConfiguration _config;
 @{
     ViewData["Title"] = "Register";
+    var hcaptchaSiteKey = _config["Hcaptcha:SiteKey"] ?? throw new Exception("hCaptcha site key setting missing");
 }
 
 <h1>@ViewData["Title"]</h1>
@@ -42,7 +44,7 @@
                 <label asp-for="Input.TimeZoneId" class="form-label"></label>
                 <span asp-validation-for="Input.TimeZoneId" class="text-danger"></span>
             </div>
-            <div class="h-captcha" data-sitekey="b419bd98-0783-4783-b421-a5387f337189"></div>
+            <div class="h-captcha" data-sitekey="@hcaptchaSiteKey"></div>
             @if (Model.HcaptchaError != null)
             {
                 <p class="text-danger">@Model.HcaptchaError</p>

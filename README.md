@@ -24,7 +24,7 @@ See [CLAUDE.md](CLAUDE.md) for a fuller description.
 Prerequisites: the .NET SDK pinned in [global.json](global.json) and PostgreSQL.
 
 1. Set up Postgres (an example is given below).
-2. Copy `src/VontaGenta/appsettings.example.json` to `src/VontaGenta/appsettings.json` (and `appsettings.Development.json` if you want) and fill in your connection string (using the `vonta_genta_app_user` and its password), AWS SES credentials and hCaptcha secret. These files are gitignored, so keep secrets out of tracked files.
+2. Copy `src/VontaGenta/appsettings.example.json` to `src/VontaGenta/appsettings.json` (and `appsettings.Development.json` if you want) and fill in your connection string (using the `vonta_genta_app_user` and its password), AWS SES credentials and hCaptcha site key and secret. These files are gitignored, so keep secrets out of tracked files.
 3. Run the app:
 
    ```bash
@@ -32,6 +32,14 @@ Prerequisites: the .NET SDK pinned in [global.json](global.json) and PostgreSQL.
    ```
 
 Registration is controlled by the `RegistrationEnabled` setting. No user is registered on initial start up.
+
+With registration off, you don't need the `AWS` or `Hcaptcha` settings. Create a user from the command line instead:
+
+   ```bash
+   dotnet run --project src/VontaGenta/VontaGenta.csproj -- create-user
+   ```
+
+The command asks for an email address, a name, a time zone and a password, then adds a user with a confirmed email address to the database in `ConnectionStrings:ApplicationDbContext`. ASP.NET Identity hashes the password, as it does on the Register page. Sign in, then create an org.
 
 ### Example Postgres setup
 
@@ -92,6 +100,12 @@ The xUnit tests are in [tests/VontaGenta.Tests](tests/VontaGenta.Tests):
    ```bash
    dotnet test VontaGenta.sln
    ```
+
+## Deploying to Azure
+
+Terraform for App Service, PostgreSQL Flexible Server and Key Vault, plus
+scripts to set up the database and deploy from your machine, are in
+[infra/](infra/README.md).
 
 ## Licence
 

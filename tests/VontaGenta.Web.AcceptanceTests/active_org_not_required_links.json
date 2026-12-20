@@ -1,0 +1,6 @@
+[
+  { "path": "/", "method": "GET", "data": {}, "notes": "Landing page", "role": "guest" },
+
+  { "path": "/Orgs", "method": "GET", "data": {}, "notes": "Organisations list", "role": "logged-in" },
+  { "path": "/Orgs/Create", "method": "GET", "data": {}, "notes": "Create organisation form", "role": "logged-in" }
+]
