@@ -1,0 +1,165 @@
+from datetime import datetime
+
+import pytest
+from selenium import webdriver
+from selenium.webdriver.chrome.service import Service as ChromeService
+from webdriver_manager.chrome import ChromeDriverManager
+from selenium.webdriver.firefox.service import Service as FirefoxService
+from webdriver_manager.firefox import GeckoDriverManager
+from selenium.webdriver.edge.service import Service as EdgeService
+from webdriver_manager.microsoft import EdgeChromiumDriverManager
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+
+from app_under_test import (TESTS_DIR, ServerUnavailable, build_app, check_server,
+                            create_throwaway_database, drop_throwaway_database, running_app)
+from db_data_management import (disable_active_orgs, generate_credentials, insert_test_data,
+                                restore_active_orgs)
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--browser",
+        action="store",
+        default="firefox",
+        help="Browser choice: chrome, firefox, or edge"
+    )
+
+def pytest_html_report_title(report):
+    report.title = "Project Management Application Test"
+
+# Only tests that need the app request these fixtures, so a run of just the
+# controller source checks doesn't build anything or touch the database.
+
+@pytest.fixture(scope="session")
+def app_dll():
+    """Builds VontaGenta once per session."""
+    return build_app()
+
+@pytest.fixture(scope="session")
+def test_db():
+    """A database with the schema and seed data, dropped when the session ends."""
+    # Stop the whole run with one clear message rather than failing every test
+    try:
+        check_server()
+    except ServerUnavailable as error:
+        pytest.exit(str(error), returncode=pytest.ExitCode.USAGE_ERROR)
+
+    db = create_throwaway_database()
+    try:
+        yield db
+    finally:
+        drop_throwaway_database(db)
+
+# Avoid base_url name because of name clash with pytest built-in
+@pytest.fixture(scope="session")
+def app_url(test_db, app_dll):
+    """Starts the app against test_db and stops it before the database is dropped."""
+    log_dir = TESTS_DIR / "reports"
+    log_dir.mkdir(exist_ok=True)
+    log_path = log_dir / f"app_{datetime.now():%Y%m%d_%H%M%S}.log"
+
+    with running_app(app_dll, test_db, log_path) as url:
+        yield url
+
+@pytest.fixture(scope="session")
+def user_credentials():
+    return generate_credentials("user")
+
+@pytest.fixture(scope="session")
+def admin_credentials():
+    return generate_credentials("admin")
+
+@pytest.fixture(scope="session")
+def seeded_data(app_url, app_dll, test_db, user_credentials, admin_credentials):
+    """Creates the test users and records once per session and returns their IDs."""
+    print("\nInserting initial data into the DB...")
+    return insert_test_data(test_db, app_dll, user_credentials, admin_credentials)
+
+
+@pytest.fixture(scope="class")
+def no_active_orgs(test_db, seeded_data):
+    """Deactivates both test users' orgs for a test class, then reactivates them.
+
+    Depends on seeded_data so the data setup, which activates the orgs, has
+    already run and can't undo this.
+    """
+    print("\n[DB SETUP] Disabling active orgs...")
+    previously_active = disable_active_orgs(test_db, [seeded_data.user_id, seeded_data.admin_id])
+
+    yield
+
+    # Later tests need the active orgs back
+    print("\n[DB TEAR DOWN] Restoring active orgs...")
+    restore_active_orgs(test_db, previously_active)
+
+def start_browser(browser_name):
+    # The app's certificate doesn't match 127.0.0.1, so accept it
+    if browser_name == "chrome":
+        options = webdriver.ChromeOptions()
+        options.add_argument("--start-maximized")
+        options.add_argument("--allow-running-insecure-content")
+        options.accept_insecure_certs = True
+        return webdriver.Chrome(service=ChromeService(ChromeDriverManager().install()), options=options)
+
+    if browser_name == "firefox":
+        options = webdriver.FirefoxOptions()
+        options.accept_insecure_certs = True
+        driver = webdriver.Firefox(service=FirefoxService(GeckoDriverManager().install()), options=options)
+        driver.maximize_window()
+        return driver
+
+    if browser_name == "edge":
+        options = webdriver.EdgeOptions()
+        options.add_argument("--start-maximized")
+        options.accept_insecure_certs = True
+        return webdriver.Edge(service=EdgeService(EdgeChromiumDriverManager().install()), options=options)
+
+    raise pytest.UsageError(f"--browser={browser_name} is not supported. Choose 'chrome', 'firefox', or 'edge'.")
+
+
+def logged_in_driver(request, app_url, credentials):
+    """Opens a browser, logs in, yields the driver, then logs out and closes it."""
+    driver = start_browser(request.config.getoption("--browser").lower())
+
+    driver.get(f"{app_url}/Identity/Account/Login")
+
+    # Define a timeout (e.g., maximum 10 seconds)
+    wait = WebDriverWait(driver, timeout=10)
+
+    # Wait until the input is visible and clickable
+    email_input = wait.until(
+        EC.element_to_be_clickable((By.NAME, "Input.Email"))
+    )
+
+    email_input.send_keys(credentials.email)
+    driver.find_element(By.NAME, "Input.Password").send_keys(credentials.password)
+    driver.find_element(By.CSS_SELECTOR, "button[type=submit]").click()
+
+    try:
+        yield driver
+
+        # Logout
+        logout_link = wait.until(
+            EC.element_to_be_clickable((By.XPATH, "//button[text()='Logout']"))
+        )
+
+        logout_link.click()
+
+        wait.until(
+            EC.element_to_be_clickable((By.XPATH, "//a[starts-with(@href, '/Identity/Account/Login')]"))
+        )
+    finally:
+        driver.quit()
+
+
+@pytest.fixture(scope="session")
+def admin_driver(request, app_url, admin_credentials, seeded_data):
+    yield from logged_in_driver(request, app_url, admin_credentials)
+
+@pytest.fixture(scope="session")
+def user_driver(request, app_url, user_credentials, seeded_data):
+    yield from logged_in_driver(request, app_url, user_credentials)
+
+# cSpell:ignore getfixturevalue geckodriver usefixtures autouse maximize maximized addoption

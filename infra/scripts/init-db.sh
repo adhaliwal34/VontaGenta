@@ -32,10 +32,13 @@ app_pw="$(secret db-app-password)"
 export PGHOST="$host" PGPORT=5432 PGDATABASE="$db" PGSSLMODE=require
 
 echo "==> Creating roles on $host"
-PGUSER="$admin" PGPASSWORD="$admin_pw" psql -v ON_ERROR_STOP=1 -q \
-  -v owner="$owner" -v owner_pw="$owner_pw" \
-  -v app="$app" -v app_pw="$app_pw" \
-  -v db="$db" <<'SQL'
+# The role passwords go to psql on stdin as \set lines, not as -v arguments,
+# so they don't show up in the process list. printf is a bash builtin, so no
+# child process gets them as arguments either. They need no quoting because
+# Terraform generates them from [A-Za-z0-9-_.~] only (see postgres.tf).
+{
+  printf '\\set owner_pw %s\n\\set app_pw %s\n' "$owner_pw" "$app_pw"
+  cat <<'SQL'
 SELECT format('CREATE ROLE %I LOGIN', :'owner')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'owner') \gexec
 SELECT format('CREATE ROLE %I LOGIN', :'app')
@@ -49,6 +52,8 @@ SELECT format('GRANT ALL PRIVILEGES ON DATABASE %I TO %I', :'db', :'owner') \gex
 SELECT format('GRANT ALL ON SCHEMA public TO %I', :'owner') \gexec
 SELECT format('GRANT CONNECT ON DATABASE %I TO %I', :'db', :'app') \gexec
 SQL
+} | PGUSER="$admin" PGPASSWORD="$admin_pw" psql -v ON_ERROR_STOP=1 -q \
+  -v owner="$owner" -v app="$app" -v db="$db"
 
 export PGUSER="$owner" PGPASSWORD="$owner_pw"
 
