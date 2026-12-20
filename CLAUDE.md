@@ -44,3 +44,12 @@ Services return per-operation DTOs (`Services/<Feature>/*DTOs.cs`) with an `Erro
 - Select lists for views are built by `ViewHelpers/SelectListHelpers.cs` via the `IHas*SelectLists` interfaces in `Models/Interfaces`.
 - Registration is gated by the `RegistrationEnabled` setting, and hCaptcha and AWS SES email are wired in via the `Hcaptcha` and `Emails` services.
 - `appsettings.*` is gitignored and holds the local DB connection string, AWS SES credentials and the hCaptcha secret. A fresh clone has no config, so you must create it yourself. Keep secrets out of tracked files.
+
+## Commits
+
+- Make one logical change per commit. Don't mix refactors with behaviour changes.
+- Keep diffs small enough for a reviewer to read in a few minutes. Split larger work into a series of commits with clear messages.
+- `main` must always build and run without errors.
+- Treat every branch except `main` as work-in-progress.
+- On work-in-progress branches that aren't ready to merge, a commit may leave the app partly broken. For example, adding row-level security to `clients` may break `projects` until that feature is updated too. Everything must work again before the branch is merged into `main`.
+- When a commit knowingly breaks something, say what in the commit message.
