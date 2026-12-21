@@ -42,7 +42,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _projectsService.GetProjectsForMemberOrg(user.Id, activeOrg.ID, ct);
+            var dto = await _projectsService.GetProjectsForOrg(activeOrg.ID, ct);
 
             if (!dto.IsSuccess)
             {
@@ -80,7 +80,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _projectsService.GetProjectAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _projectsService.GetProjectAndRelatedFields(activeOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -200,7 +200,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction(nameof(Index));
             }
 
-            var dto = await _projectsService.GetProjectAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _projectsService.GetProjectAndRelatedFields(activeOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -235,7 +235,7 @@ namespace VontaGenta.Controllers
 
                     vm.MapTo(editedProject);
 
-                    var dto = await _projectsService.UpdateProject(editedProject, user.Id, ct);
+                    var dto = await _projectsService.UpdateProject(activeOrg.ID, editedProject, user.Id, ct);
 
                     if (!dto.IsSuccess)
                     {
@@ -279,7 +279,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _projectsService.GetProjectAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _projectsService.GetProjectAndRelatedFields(activeOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -308,7 +308,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var deleteDto = await _projectsService.DeleteProject(id, user.Id, ct);
+            var deleteDto = await _projectsService.DeleteProject(activeOrg.ID, id, user.Id, ct);
 
             if (!deleteDto.IsSuccess)
             {

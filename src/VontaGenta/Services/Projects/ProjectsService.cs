@@ -16,31 +16,48 @@ namespace VontaGenta.Services
             _logger = logger;
         }
 
-        public async Task<GetProjectsDTO> GetProjectsForMemberOrg(string userId, int orgId, CancellationToken ct)
+        public async Task<GetProjectsDTO> GetProjectsForOrg(int activeOrgId, CancellationToken ct)
         {
             var dto = new GetProjectsDTO();
 
-            dto.List = await _unitOfWork.Projects.GetProjectsForMemberOrg(userId, orgId, ct);
+            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
+            try
+            {
+                dto.List = await _unitOfWork.Projects.GetProjectsForOrg(activeOrgId, ct);
+                await _unitOfWork.CommitAsync(ct);
+            }
+            catch (Exception ex)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                _logger.LogError(ex, "Error getting projects");
+                dto.AppError = "Error on getting projects";
+            }
 
             return dto;
         }
 
-        public async Task<GetProjectDTO> GetProjectAndRelatedFields(int id, string userId, CancellationToken ct)
+        public async Task<GetProjectDTO> GetProjectAndRelatedFields(int activeOrgId, int id, CancellationToken ct)
         {
             var dto = new GetProjectDTO();
 
-            if (!await _unitOfWork.Projects.AllowGetProject(id, userId, ct))
+            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
+            try
             {
-                dto.AppError = "Error: Not found";
-                return dto;
+                dto.Project = await _unitOfWork.Projects.GetProjectAndRelatedFields(id, ct);
+                await _unitOfWork.CommitAsync(ct);
+
+                if (dto.Project == null)
+                {
+                    dto.AppError = "Error: Not found";
+                }
             }
-
-            dto.Project = await _unitOfWork.Projects.GetProjectAndRelatedFields(id, ct);
-
-            if (dto.Project == null)
+            catch (Exception ex)
             {
-                dto.AppError = "Error: Not found";
-                return dto;
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                _logger.LogError(ex, "Error getting project {ProjectId}", id);
+                dto.AppError = "Error on getting project";
             }
 
             return dto;
@@ -83,89 +100,83 @@ namespace VontaGenta.Services
             return dto;
         }
 
-        public async Task<UpdateProjectDTO> UpdateProject(Project project, string userId, CancellationToken ct)
+        public async Task<UpdateProjectDTO> UpdateProject(int activeOrgId, Project project, string userId, CancellationToken ct)
         {
             var dto = new UpdateProjectDTO();
 
-            if (!await _unitOfWork.Projects.AllowGetProject(project.ID, userId, ct))
-            {
-                dto.AppError = "Error: Not found";
-                return dto;
-            }
-
-            var storedProject = await _unitOfWork.Projects.GetProject(project.ID, ct);
-
-            if (storedProject == null)
-            {
-                dto.AppError = "Error: Not found";
-                return dto;
-            }
-
-            project.MapTo(storedProject);
-
-            if (!await _unitOfWork.Projects.AllowUpdateProject(storedProject.ID, userId, ct))
-            {
-                dto.AppError = "Error: action not allowed";
-                return dto;
-            }
-
-            await _unitOfWork.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
             try
             {
-                var result = await _unitOfWork.Projects.UpdateProject(storedProject, ct);
+                // RLS hides projects outside the active org, so they come back as not found.
+                var storedProject = await _unitOfWork.Projects.GetProject(project.ID, ct);
 
-                if (result > 0)
+                if (storedProject == null)
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = "Error: Not found";
+                    return dto;
+                }
+
+                // Only the project creator can update it.
+                if (storedProject.AppUserID != userId)
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = "Error: action not allowed";
+                    return dto;
+                }
+
+                project.MapTo(storedProject);
+
+                var affectedRows = await _unitOfWork.Projects.UpdateProject(storedProject, ct);
+
+                if (affectedRows > 0)
                 {
                     await _unitOfWork.CommitAsync(ct);
                     dto.Status = "Item updated";
                 }
                 else
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Error: Error on update";
-                    return dto;
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(ct);
-                // TODO log error
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                _logger.LogError(ex, "Error updating project {ProjectId}", project.ID);
                 dto.AppError = "Error: Error on update";
-                return dto;
             }
 
             return dto;
         }
 
-        public async Task<DeleteProjectDTO> DeleteProject(int id, string userId, CancellationToken ct)
+        public async Task<DeleteProjectDTO> DeleteProject(int activeOrgId, int id, string userId, CancellationToken ct)
         {
             var dto = new DeleteProjectDTO();
 
-            if (!await _unitOfWork.Projects.AllowGetProject(id, userId, ct))
-            {
-                dto.AppError = "Error: Not found";
-                return dto;
-            }
-
-            var project = await _unitOfWork.Projects.GetProject(id, ct);
-
-            if (project == null)
-            {
-                dto.AppError = "Error: Not found";
-                return dto;
-            }
-
-            if (!await _unitOfWork.Projects.AllowUpdateProject(project.ID, userId, ct))
-            {
-                dto.AppError = "Error: action not allowed";
-                return dto;
-            }
-
-            await _unitOfWork.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
             try
             {
+                // RLS hides projects outside the active org, so they come back as not found.
+                var project = await _unitOfWork.Projects.GetProject(id, ct);
+
+                if (project == null)
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = "Error: Not found";
+                    return dto;
+                }
+
+                // Only the project creator can delete it.
+                if (project.AppUserID != userId)
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = "Error: action not allowed";
+                    return dto;
+                }
+
                 var affectedRows = await _unitOfWork.Projects.DeleteProject(project, ct);
 
                 if (affectedRows > 0)
@@ -175,21 +186,18 @@ namespace VontaGenta.Services
                 }
                 else
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Failed to delete item. There might be existing data associated to this item which is blocking the deletion.";
-                    return dto;
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(ct);
-                // TODO log error
-                dto.AppError = "Error: Error on update";
-                return dto;
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                _logger.LogError(ex, "Error deleting project {ProjectId}", id);
+                dto.AppError = "Error: Error on delete";
             }
 
             return dto;
         }
-
     }
 }

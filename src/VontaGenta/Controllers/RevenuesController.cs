@@ -357,7 +357,7 @@ namespace VontaGenta.Controllers
 
         private async Task<string?> PopulateCreateViewModelLists(RevenueFormViewModel vm, string userId, int orgId, CancellationToken ct)
         {
-            var getProjectsDTO = await _projectsService.GetProjectsForMemberOrg(userId, orgId, ct);
+            var getProjectsDTO = await _projectsService.GetProjectsForOrg(orgId, ct);
 
             var errors = new StringBuilder();
 
