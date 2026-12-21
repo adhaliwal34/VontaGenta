@@ -82,8 +82,8 @@ def add_admin_role(cursor, user_id):
         raise RuntimeError("The Administrator role is missing from the seed data.")
 
 
-def create_active_org(cursor, user_id, name):
-    """Creates an org for the user and makes it their active org."""
+def create_org_membership(cursor, user_id, name, is_active):
+    """Creates an org for the user and makes them a member, active or not."""
     cursor.execute(
         "INSERT INTO orgs (name, description, appuserid) VALUES (%s, %s, %s) RETURNING id",
         (name, "test", user_id),
@@ -91,10 +91,15 @@ def create_active_org(cursor, user_id, name):
     org_id = cursor.fetchone()[0]
 
     cursor.execute(
-        "INSERT INTO userorgs (appuserid, orgid, isactive) VALUES (%s, %s, true)",
-        (user_id, org_id),
+        "INSERT INTO userorgs (appuserid, orgid, isactive) VALUES (%s, %s, %s)",
+        (user_id, org_id, is_active),
     )
     return org_id
+
+
+def create_active_org(cursor, user_id, name):
+    """Creates an org for the user and makes it their active org."""
+    return create_org_membership(cursor, user_id, name, is_active=True)
 
 
 def has_column(cursor, table, column):
