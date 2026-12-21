@@ -14,21 +14,13 @@ namespace VontaGenta.Data
             Logger.LogInformation("ProjectsRepo instantiated");
         }
 
-        /*
-         * Get the projects created under an org the user is a member of.
-         * If they created a project under an org but now are no longer
-         * a member of the org, do not show that project.
-         * 
-         * Note, the permissions for which projects a user can see are
-         * hard-coded into the SQL.
-         *
-         *
-        */
-        public async Task<List<Project>> GetProjectsForMemberOrg(string userId, int orgId, CancellationToken ct)
+        public async Task<List<Project>> GetProjectsForOrg(int activeOrgId, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             try
             {
-                var parameters = new { AppUserId = userId, OrgId = orgId };
+                var tran = tx ?? Transaction;
+
+                var parameters = new { OrgId = activeOrgId };
                 var sql = @"SELECT
                         projects.*
                         ,aspnetusers.*
@@ -37,16 +29,15 @@ namespace VontaGenta.Data
                         FROM projects
                         INNER JOIN aspnetusers ON aspnetusers.id = projects.appuserid
                         INNER JOIN clients ON clients.id = projects.clientid
-                        INNER JOIN orgs ON orgs.id = clients.orgid
-                        INNER JOIN userorgs ON userorgs.orgid = clients.orgid
-                        WHERE userorgs.appuserid = @AppUserId
-                            AND orgs.id = @OrgID
+                        INNER JOIN orgs ON orgs.id = projects.orgid
+                        WHERE projects.orgid = @OrgId
                         ORDER BY projects.startdate;";
 
                 var command = new CommandDefinition(
                     sql,
                     parameters,
-                    cancellationToken: ct
+                    cancellationToken: ct,
+                    transaction: tran
                 );
 
                 return (await Connection.QueryAsync<Project, AppUser, Client, Org, Project>(command, (project, appUser, client, org) =>
@@ -60,54 +51,16 @@ namespace VontaGenta.Data
             catch (Exception ex)
             {
                 Logger.LogError("Error: {Exception}", ex);
-                return new List<Project>();
+                throw;
             }
         }
 
-        public async Task<List<Project>> GetProjectsForOrg(string userId, int orgId, CancellationToken ct)
+        public async Task<Project?> GetProject(int id, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             try
             {
-                var parameters = new { AppUserId = userId, OrgId = orgId };
-                var sql = @"SELECT
-                        projects.*
-                        ,aspnetusers.*
-                        ,clients.*
-                        ,orgs.*
-                        FROM projects
-                        INNER JOIN aspnetusers ON aspnetusers.id = projects.appuserid
-                        INNER JOIN clients ON clients.id = projects.clientid
-                        INNER JOIN orgs ON orgs.id = clients.orgid
-                        INNER JOIN userorgs ON userorgs.orgid = clients.orgid
-                        WHERE userorgs.appuserid = @AppUserId
-                            AND orgs.id = @OrgID
-                        ORDER BY projects.startdate;";
+                var tran = tx ?? Transaction;
 
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct
-                );
-
-                return (await Connection.QueryAsync<Project, AppUser, Client, Org, Project>(command, (project, appUser, client, org) =>
-                {
-                    project.User = appUser;
-                    client.Org = org;
-                    project.Client = client;
-                    return project;
-                })).ToList();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return new List<Project>();
-            }
-        }
-
-        public async Task<Project?> GetProject(int id, CancellationToken ct)
-        {
-            try
-            {
                 var parameters = new { Id = id };
                 var sql = @"SELECT
                         projects.*
@@ -117,7 +70,8 @@ namespace VontaGenta.Data
                 var command = new CommandDefinition(
                     sql,
                     parameters,
-                    cancellationToken: ct
+                    cancellationToken: ct,
+                    transaction: tran
                 );
 
                 return (await Connection.QueryAsync<Project>(command)).FirstOrDefault();
@@ -125,14 +79,16 @@ namespace VontaGenta.Data
             catch (Exception ex)
             {
                 Logger.LogError("Error: {Exception}", ex);
-                return null;
+                throw;
             }
         }
 
-        public async Task<Project?> GetProjectAndRelatedFields(int id, CancellationToken ct)
+        public async Task<Project?> GetProjectAndRelatedFields(int id, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             try
             {
+                var tran = tx ?? Transaction;
+
                 var parameters = new { Id = id };
                 var sql = @"SELECT
                         projects.*
@@ -142,13 +98,14 @@ namespace VontaGenta.Data
                         FROM projects
                         INNER JOIN aspnetusers ON aspnetusers.id = projects.appuserid
                         INNER JOIN clients ON clients.id = projects.clientid
-                        INNER JOIN orgs ON orgs.id = clients.orgid
+                        INNER JOIN orgs ON orgs.id = projects.orgid
                         WHERE projects.id = @Id;";
 
                 var command = new CommandDefinition(
                     sql,
                     parameters,
-                    cancellationToken: ct
+                    cancellationToken: ct,
+                    transaction: tran
                 );
 
                 return (await Connection.QueryAsync<Project, AppUser, Client, Org, Project>(command, (project, appUser, client, org) =>
@@ -162,7 +119,7 @@ namespace VontaGenta.Data
             catch (Exception ex)
             {
                 Logger.LogError("Error: {Exception}", ex);
-                return null;
+                throw;
             }
         }
 
@@ -173,28 +130,24 @@ namespace VontaGenta.Data
                 return 0;
             }
 
-            try
-            {
-                var tran = tx ?? Transaction;
+            var tran = tx ?? Transaction;
 
-                var parameters = new { project.Name, project.Description, project.StartDate, project.EndDate, project.AppUserID, project.ClientID };
-                var sql = @"INSERT INTO projects (name, description, startdate, enddate, appuserid, clientid)
-                            SELECT @Name, @Description, @StartDate, @EndDate, @AppUserID, @ClientID;";
+            var parameters = new { project.Name, project.Description, project.StartDate, project.EndDate, project.AppUserID, project.ClientID, project.OrgID };
+            // Selecting from clients applies the clients RLS policy, so a client
+            // outside the active org is not visible and no row is inserted.
+            var sql = @"INSERT INTO projects (name, description, startdate, enddate, appuserid, clientid, orgid)
+                        SELECT @Name, @Description, @StartDate, @EndDate, @AppUserID, @ClientID, @OrgID
+                        FROM clients
+                        WHERE clients.id = @ClientID;";
 
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct,
-                    transaction: tran
-                );
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct,
+                transaction: tran
+            );
 
-                return await Connection.ExecuteAsync(command);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return 0;
-            }
+            return await Connection.ExecuteAsync(command);
         }
 
         public async Task<int> UpdateProject(Project project, CancellationToken ct, NpgsqlTransaction? tx = null)
@@ -263,6 +216,7 @@ namespace VontaGenta.Data
         #region Permissions
 
         // Allow getting project if user is an org member.
+        // Only CostEntriesService still uses this. Remove it when cost entries move to RLS.
         public async Task<bool> AllowGetProject(int projectId, string userId, CancellationToken ct)
         {
             try
@@ -277,66 +231,6 @@ namespace VontaGenta.Data
                             INNER JOIN userorgs ON userorgs.orgid = clients.orgid
                             WHERE userorgs.appuserid = @AppUserId
                                 AND projects.id = @ProjectId;";
-
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct
-                );
-
-                return (await Connection.QueryAsync<bool>(command)).FirstOrDefault();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return false;
-            }
-        }
-
-        // Allow create project if user is an org member.
-        public async Task<bool> AllowCreateProject(int clientId, string userId, CancellationToken ct)
-        {
-            try
-            {
-                var parameters = new { ClientId = clientId, AppUserId = userId };
-                var sql = @"SELECT
-                            true
-                            FROM clients
-                            INNER JOIN orgs ON orgs.id = clients.orgid
-                            INNER JOIN userorgs ON userorgs.orgid = clients.orgid
-                            WHERE clients.id = @ClientId
-                                AND userorgs.appuserid = @AppUserId;";
-
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct
-                );
-
-                return (await Connection.QueryAsync<bool>(command)).FirstOrDefault();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return false;
-            }
-        }
-
-        // Allow update project if user is an org member and is project creator.
-        public async Task<bool> AllowUpdateProject(int projectId, string userId, CancellationToken ct)
-        {
-            try
-            {
-                var parameters = new { ProjectId = projectId, AppUserId = userId };
-                var sql = @"SELECT
-                            true
-                            FROM projects
-                            INNER JOIN clients ON clients.id = projects.clientid
-                            INNER JOIN orgs ON orgs.id = clients.orgid
-                            INNER JOIN userorgs ON userorgs.orgid = clients.orgid
-                            WHERE projects.id = @ProjectId
-                                AND projects.appuserid = @AppUserId
-                                AND userorgs.appuserid = @AppUserId;";
 
                 var command = new CommandDefinition(
                     sql,
