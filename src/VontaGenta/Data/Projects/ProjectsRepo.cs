@@ -64,46 +64,6 @@ namespace VontaGenta.Data
             }
         }
 
-        public async Task<List<Project>> GetProjectsForOrg(string userId, int orgId, CancellationToken ct)
-        {
-            try
-            {
-                var parameters = new { AppUserId = userId, OrgId = orgId };
-                var sql = @"SELECT
-                        projects.*
-                        ,aspnetusers.*
-                        ,clients.*
-                        ,orgs.*
-                        FROM projects
-                        INNER JOIN aspnetusers ON aspnetusers.id = projects.appuserid
-                        INNER JOIN clients ON clients.id = projects.clientid
-                        INNER JOIN orgs ON orgs.id = clients.orgid
-                        INNER JOIN userorgs ON userorgs.orgid = clients.orgid
-                        WHERE userorgs.appuserid = @AppUserId
-                            AND orgs.id = @OrgID
-                        ORDER BY projects.startdate;";
-
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct
-                );
-
-                return (await Connection.QueryAsync<Project, AppUser, Client, Org, Project>(command, (project, appUser, client, org) =>
-                {
-                    project.User = appUser;
-                    client.Org = org;
-                    project.Client = client;
-                    return project;
-                })).ToList();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return new List<Project>();
-            }
-        }
-
         public async Task<Project?> GetProject(int id, CancellationToken ct)
         {
             try

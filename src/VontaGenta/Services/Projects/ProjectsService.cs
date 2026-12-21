@@ -25,27 +25,6 @@ namespace VontaGenta.Services
             return dto;
         }
 
-        public async Task<GetProjectDTO> GetProject(int id, string userId, CancellationToken ct)
-        {
-            var dto = new GetProjectDTO();
-
-            if (!await _unitOfWork.Projects.AllowGetProject(id, userId, ct))
-            {
-                dto.AppError = "Error: Not found";
-                return dto;
-            }
-
-            dto.Project = await _unitOfWork.Projects.GetProject(id, ct);
-
-            if (dto.Project == null)
-            {
-                dto.AppError = "Error: Not found";
-                return dto;
-            }
-
-            return dto;
-        }
-
         public async Task<GetProjectDTO> GetProjectAndRelatedFields(int id, string userId, CancellationToken ct)
         {
             var dto = new GetProjectDTO();
