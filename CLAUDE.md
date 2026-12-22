@@ -30,7 +30,7 @@ Layering: `Controllers` → `Services` → `Data` (repos) → PostgreSQL. Each f
 - Entity Framework (`ApplicationDbContext`) is used only for ASP.NET Identity (`AppUser`, roles) and Identity UI under `Areas/Identity`.
 - All domain queries are raw SQL through Dapper over an `NpgsqlConnection` held by `UnitOfWork` ([Data/UnitofWork.cs](src/VontaGenta/Data/UnitofWork.cs)). SQL uses lowercase Postgres table and column names (`clients`, `aspnetusers`, `userorgs`).
 - Repos derive from `RepoBase`, which exposes `Connection` and `Transaction` from the unit of work. Services reach repos only through `IUnitOfWork` (for example `_unitOfWork.Clients`). Repos are created lazily inside `UnitOfWork`. Adding a repo means editing `IUnitOfWork`, `UnitOfWork` (field, property and lazy initialiser) and the feature's DI extension.
-- Services open transactions explicitly (`BeginTransactionAsync` / `CommitAsync` / `RollbackAsync`), for reads as well as writes on feature tables, because RLS needs the active org set in the transaction (see below). Roll back with `CancellationToken.None`, so a cancelled request still ends the transaction.
+- Services open transactions explicitly (`BeginTransactionAsync` / `CommitAsync` / `RollbackAsync`), for reads as well as writes on feature tables, because RLS needs the active org set in the transaction (see below). Roll back with `CancellationToken.None`, so the rollback in a `catch` block can't throw and hide the original error when the request is cancelled.
 - `Helpers/DapperHelper.cs` builds bulk-insert SQL.
 - `Program.cs` sets `Npgsql.EnableLegacyTimestampBehavior`. Keep it when touching date/time code.
 

@@ -60,14 +60,14 @@ namespace VontaGenta.Services
                 }
                 else
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Failed to leave. There might be existing data associated to this org which is blocking leaving.";
                     return dto;
                 }
             }
             catch (Exception)
             {
-                await _unitOfWork.RollbackAsync(ct);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 //TODO log error
                 dto.AppError = "Error on leaving org";
                 return dto;
@@ -93,14 +93,14 @@ namespace VontaGenta.Services
                 }
                 else
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Failed to set active org.";
                     return dto;
                 }
             }
             catch (Exception)
             {
-                await _unitOfWork.RollbackAsync(ct);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 //TODO log error
                 dto.AppError = "Error on setting active org";
                 return dto;
