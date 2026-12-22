@@ -74,24 +74,34 @@ These are the steps for creating a Postgres DB in a docker container in a Ubuntu
 
 The `-p 5432:5432` option exposes Postgres to all the VM's network interfaces. Restrict access with a firewall rule or bind to a specific IP if the VM is reachable beyond your machine.
 
-7. Run `sudo docker logs vonta_postgres | grep "PostgreSQL init process complete"` and look for the line "PostgreSQL init process complete". If the line is missing, check the rest of the output from `sudo docker logs vonta_postgres` and fix any errors raised. Delete the docker container and volume before trying again. See step 3 in "Example of starting with a clean Postgres db" for how to do this. Continue from step 5 of this section.
+7. Run `sudo docker logs vonta_postgres | grep "PostgreSQL init process complete"` and look for the line "PostgreSQL init process complete". If the line is missing, check the rest of the output from `sudo docker logs vonta_postgres` and fix any errors raised. Then run the rebuild script from "Example of starting with a clean Postgres db", which deletes the container and volume and starts again.
 
 8. Continue from step 2 of the "Getting started" section above.
 
 ### Example of starting with a clean Postgres db
 
-If you already have a Postgres db set up as described in the "Example Postgres setup" section and you want a fresh db, follow these instructions.
+If you already have a Postgres db set up as described in the "Example Postgres setup" section and you want a fresh db, for example after a schema change, follow these instructions. They drop all data, including users and orgs.
 
 1. Start the VM using `vagrant up`
 2. SSH to the VM using `vagrant ssh`
-3. Execute the following lines to stop the existing docker container, delete it, and delete the volume
+3. Run the rebuild script. It asks before deleting anything (pass `--yes` to skip the question), recreates the container from the SQL files in `DatabaseSetup`, and waits for the init scripts to finish:
+
+   ```bash
+   sudo bash /vonta-db-setup/rebuild-dev-db.sh
+   ```
+
+   Then create a user again with the `create-user` command from the "Getting started" section.
+
+To do the same by hand instead of step 3:
+
+1. Execute the following lines to stop the existing docker container, delete it, and delete the volume
 
    ```bash
    sudo docker stop vonta_postgres
    sudo docker rm vonta_postgres
    sudo docker volume rm pg_data
    ```
-4. Continue from step 5 of the "Example Postgres setup" section.
+2. Continue from step 5 of the "Example Postgres setup" section.
 
 ## Tests
 
