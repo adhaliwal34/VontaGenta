@@ -463,7 +463,7 @@ namespace VontaGenta.Controllers
                 vm.ProjectList = getProjectsDTO.List;
             }
 
-            var getCategoriesDTO = await _categoriesService.GetCategoriesForMemberOrg(userId, orgId, ct);
+            var getCategoriesDTO = await _categoriesService.GetCategoriesForOrg(orgId, ct);
 
             if (!getCategoriesDTO.IsSuccess)
             {
