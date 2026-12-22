@@ -28,7 +28,7 @@ namespace VontaGenta.Services
             }
             catch (Exception)
             {
-                await _unitOfWork.RollbackAsync(ct);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on getting clients";
             }
 
@@ -56,7 +56,7 @@ namespace VontaGenta.Services
             }
             catch (Exception)
             {
-                await _unitOfWork.RollbackAsync(ct);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on getting client";
             }
 
@@ -86,14 +86,14 @@ namespace VontaGenta.Services
                 }
                 else
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Save failed";
                     return dto;
                 }
             }
             catch (Exception)
             {
-                await _unitOfWork.RollbackAsync(ct);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on save";
                 return dto;
             }
@@ -118,14 +118,14 @@ namespace VontaGenta.Services
                 }
                 else
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Error: Error on update";
                     return dto;
                 }
             }
             catch (Exception)
             {
-                await _unitOfWork.RollbackAsync(ct);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error: Error on update";
                 return dto;
             }
@@ -150,14 +150,14 @@ namespace VontaGenta.Services
                 }
                 else
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Failed to delete item. There might be existing data associated to this item which is blocking the deletion.";
                     return dto;
                 }
             }
             catch (Exception)
             {
-                await _unitOfWork.RollbackAsync(ct);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error: Error on delete";
                 return dto;
             }

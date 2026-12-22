@@ -83,14 +83,14 @@ namespace VontaGenta.Services
                     }
                     else
                     {
-                        await _unitOfWork.RollbackAsync(ct);
+                        await _unitOfWork.RollbackAsync(CancellationToken.None);
                         dto.AppError = "Sending invites failed";
                         return dto;
                     }
                 }
                 catch (Exception)
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     //TODO log error
                     dto.AppError = "Error sending invites.";
                     return dto;
@@ -163,14 +163,14 @@ namespace VontaGenta.Services
                 }
                 else
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Error accepting invite to org.";
                     return dto;
                 }
             }
             catch (Exception)
             {
-                await _unitOfWork.RollbackAsync(ct);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 //TODO log error
                 dto.AppError = "Error accepting invite to org.";
                 return dto;
@@ -204,14 +204,14 @@ namespace VontaGenta.Services
                 }
                 else
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Error ignoring invite to org.";
                     return dto;
                 }
             }
             catch (Exception)
             {
-                await _unitOfWork.RollbackAsync(ct);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 //TODO log error
                 dto.AppError = "Error ignoring invite to org.";
                 return dto;
