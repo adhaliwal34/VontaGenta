@@ -10,6 +10,5 @@ namespace VontaGenta.Data
         Task<int> SaveCategory(Category category, CancellationToken ct, NpgsqlTransaction? tx = null);
         Task<int> UpdateCategory(Category category, CancellationToken ct, NpgsqlTransaction? tx = null);
         Task<int> DeleteCategory(Category category, CancellationToken ct, NpgsqlTransaction? tx = null);
-        Task<bool> AllowGetCostCategory(int categoryId, string userId, CancellationToken ct);
     }
 }

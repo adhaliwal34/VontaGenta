@@ -162,10 +162,17 @@ def insert_test_data(db, app_dll, user, admin):
             "INSERT INTO costcategories (name, description, appuserid, orgid) VALUES (%s, %s, %s, %s)",
             ("Test cost category", "test", user_id, org_id))
 
-        cost_entry_id = insert_returning_id(cursor,
-            """INSERT INTO costentries (entrydate, name, description, categoryid, amount, appuserid, projectid, currencyid)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-            (today_date, "Test cost entry", "test", cost_category_id, "10.00", user_id, project_id, currency_id))
+        # costentries.orgid only exists in schemas with row level security on cost entries
+        if has_column(cursor, "costentries", "orgid"):
+            cost_entry_id = insert_returning_id(cursor,
+                """INSERT INTO costentries (entrydate, name, description, categoryid, amount, appuserid, projectid, currencyid, orgid)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (today_date, "Test cost entry", "test", cost_category_id, "10.00", user_id, project_id, currency_id, org_id))
+        else:
+            cost_entry_id = insert_returning_id(cursor,
+                """INSERT INTO costentries (entrydate, name, description, categoryid, amount, appuserid, projectid, currencyid)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                (today_date, "Test cost entry", "test", cost_category_id, "10.00", user_id, project_id, currency_id))
 
         revenue_id = insert_returning_id(cursor,
             """INSERT INTO revenues (description, entrydate, amount, appuserid, projectid, currencyid)

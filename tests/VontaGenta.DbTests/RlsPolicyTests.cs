@@ -145,7 +145,52 @@ namespace VontaGenta.DbTests
             Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, error.SqlState);
         }
 
-        private static object InsertParams(OrgRows org) => new { org.OrgId, org.UserId, org.ClientId };
+        [Fact]
+        public async Task CostEntryCantUseAnotherOrgsProject()
+        {
+            // The composite FK (projectid, orgid) -> projects (id, orgid), not the policy, stops this
+            await using var conn = await db.OpenAppConnectionAsync();
+            await using var tx = await BeginAsOrgAsync(conn, Data.OrgA.OrgId);
+
+            var error = await Assert.ThrowsAsync<PostgresException>(() =>
+                conn.ExecuteAsync(RlsTables.InsertSql["costentries"],
+                    InsertParams(Data.OrgA) with { ProjectId = Data.OrgB.ProjectId }, tx));
+
+            Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, error.SqlState);
+        }
+
+        [Fact]
+        public async Task CostEntryCantUseAnotherOrgsCostCategory()
+        {
+            // The composite FK (categoryid, orgid) -> costcategories (id, orgid), not the policy, stops this
+            await using var conn = await db.OpenAppConnectionAsync();
+            await using var tx = await BeginAsOrgAsync(conn, Data.OrgA.OrgId);
+
+            var error = await Assert.ThrowsAsync<PostgresException>(() =>
+                conn.ExecuteAsync(RlsTables.InsertSql["costentries"],
+                    InsertParams(Data.OrgA) with { CostCategoryId = Data.OrgB.CostCategoryId }, tx));
+
+            Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, error.SqlState);
+        }
+
+        [Fact]
+        public async Task CostEntryCantMoveToAnotherOrgsProject()
+        {
+            await using var conn = await db.OpenAppConnectionAsync();
+            await using var tx = await BeginAsOrgAsync(conn, Data.OrgA.OrgId);
+
+            var error = await Assert.ThrowsAsync<PostgresException>(() =>
+                conn.ExecuteAsync("UPDATE costentries SET projectid = @ProjectId WHERE id = @Id",
+                    new { Data.OrgB.ProjectId, Id = Data.OrgA.CostEntryId }, tx));
+
+            Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, error.SqlState);
+        }
+
+        private static InsertParameters InsertParams(OrgRows org) =>
+            new(org.OrgId, org.UserId, org.ClientId, org.ProjectId, org.CostCategoryId);
+
+        /// <summary>The parameters for <see cref="RlsTables.InsertSql"/>.</summary>
+        private sealed record InsertParameters(int OrgId, string UserId, int ClientId, int ProjectId, int CostCategoryId);
 
         private static void AssertRlsViolation(PostgresException error)
         {

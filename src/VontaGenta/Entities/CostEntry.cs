@@ -22,5 +22,6 @@ namespace VontaGenta.Entities
         public int ProjectID { get; set; }
         [JsonIgnore]
         public virtual Project Project { get; set; }
+        public int OrgID { get; set; }
     }
 }

@@ -8,57 +8,84 @@ namespace VontaGenta.Services
     public class CostEntriesService : ICostEntriesService
     {
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ILogger<CostEntriesService> _logger;
 
-        public CostEntriesService(IUnitOfWork unitOfWork)
+        public CostEntriesService(IUnitOfWork unitOfWork, ILogger<CostEntriesService> logger)
         {
             _unitOfWork = unitOfWork;
+            _logger = logger;
         }
 
-        public async Task<GetTotalCountCostEntryDTO> GetTotalCountCostEntriesForMemberOrg(string userId, int orgId, int year, int month, CancellationToken ct)
+        public async Task<GetTotalCountCostEntryDTO> GetTotalCountCostEntriesForOrg(int activeOrgId, int year, int month, CancellationToken ct)
         {
             var dto = new GetTotalCountCostEntryDTO();
 
-            dto.Total = await _unitOfWork.CostEntries.GetTotalCountCostEntriesForMemberOrg(userId, orgId, year, month, ct);
+            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
-            if (dto.Total == -1)
+            try
             {
+                dto.Total = await _unitOfWork.CostEntries.GetTotalCountCostEntriesForOrg(activeOrgId, year, month, ct);
+                await _unitOfWork.CommitAsync(ct);
+            }
+            catch (Exception ex)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                _logger.LogError(ex, "Error getting cost entries count");
                 dto.AppError = "Error: Getting total count.";
             }
 
             return dto;
         }
 
-        public async Task<GetCostEntriesDTO> GetCostEntriesForMemberOrg(string userId, int orgId, int year, int month, int page, int itemsPerPage, CancellationToken ct)
+        public async Task<GetCostEntriesDTO> GetCostEntriesForOrg(int activeOrgId, int year, int month, int page, int itemsPerPage, CancellationToken ct)
         {
             var dto = new GetCostEntriesDTO();
 
-            dto.List = await _unitOfWork.CostEntries.GetCostEntriesForMemberOrg(userId, orgId, year, month, page, itemsPerPage, ct);
+            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
+            try
+            {
+                dto.List = await _unitOfWork.CostEntries.GetCostEntriesForOrg(activeOrgId, year, month, page, itemsPerPage, ct);
+                await _unitOfWork.CommitAsync(ct);
+            }
+            catch (Exception ex)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                _logger.LogError(ex, "Error getting cost entries");
+                dto.AppError = "Error on getting cost entries";
+            }
 
             return dto;
         }
 
-        public async Task<GetCostEntryDTO> GetCostEntryAndRelatedFields(int id, string userId, CancellationToken ct)
+        public async Task<GetCostEntryDTO> GetCostEntryAndRelatedFields(int activeOrgId, int id, CancellationToken ct)
         {
             var dto = new GetCostEntryDTO();
 
-            if (!await _unitOfWork.CostEntries.AllowGetCostEntry(id, userId, ct))
+            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
+            try
             {
-                dto.AppError = "Error: Not found";
-                return dto;
+                // RLS hides cost entries outside the active org, so they come back as not found.
+                dto.CostEntry = await _unitOfWork.CostEntries.GetCostEntryAndRelatedFields(id, ct);
+                await _unitOfWork.CommitAsync(ct);
+
+                if (dto.CostEntry == null)
+                {
+                    dto.AppError = "Error: Not found";
+                }
             }
-
-            dto.CostEntry = await _unitOfWork.CostEntries.GetCostEntryAndRelatedFields(id, userId, ct);
-
-            if (dto.CostEntry == null)
+            catch (Exception ex)
             {
-                dto.AppError = "Error: Not found";
-                return dto;
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                _logger.LogError(ex, "Error getting cost entry {CostEntryId}", id);
+                dto.AppError = "Error on getting cost entry";
             }
 
             return dto;
         }
 
-        public async Task<SaveCostEntryDTO> SaveCostEntry(CostEntry costEntry, string userId, CancellationToken ct)
+        public async Task<SaveCostEntryDTO> SaveCostEntry(int activeOrgId, CostEntry costEntry, string userId, CancellationToken ct)
         {
             var dto = new SaveCostEntryDTO();
 
@@ -68,123 +95,67 @@ namespace VontaGenta.Services
                 return dto;
             }
 
-            if (!await _unitOfWork.Projects.AllowGetProject(costEntry.ProjectID, userId, ct))
-            {
-                dto.AppError = "Error: Project not found.";
-                return dto;
-            }
-
-            var project = await _unitOfWork.Projects.GetProjectAndRelatedFields(costEntry.ProjectID, ct);
-
-            if (!await _unitOfWork.CostCategories.AllowGetCostCategory(costEntry.CategoryID, userId, ct))
-            {
-                dto.AppError = "Error: Category not found.";
-                return dto;
-            }
-
-            var category = await _unitOfWork.CostCategories.GetCategory(costEntry.CategoryID, ct);
-
-            if (category == null || project == null)
-            {
-                dto.AppError = "Error: Project or category not found.";
-                return dto;
-            }
-
-            if (category.OrgID != project.Client.OrgID || !await _unitOfWork.UserOrgs.IsOrgMember(userId, project.Client.OrgID, ct))
-            {
-                dto.AppError = "Error: Org error.";
-                return dto;
-            }
-
-            costEntry.Project = project;
-            costEntry.Category = category;
-
-            if (!await _unitOfWork.CostEntries.AllowCreateCostEntry(costEntry, userId, project.Client.OrgID, ct))
-            {
-                dto.AppError = "Error: Action not allowed";
-                return dto;
-            }
+            costEntry.OrgID = activeOrgId;
 
             try
             {
-                await _unitOfWork.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+                // 0 if the project or category isn't in the active org.
+                var savedId = await _unitOfWork.ExecuteInTransactionAsync(activeOrgId,
+                    () => _unitOfWork.CostEntries.SaveCostEntry(costEntry, ct), ct: ct);
 
-                int result = await _unitOfWork.CostEntries.SaveCostEntry(costEntry, ct);
-
-                if (result > 0)
+                if (savedId > 0)
                 {
                     await _unitOfWork.CommitAsync(ct);
-                    dto.SavedID = result;
+                    dto.SavedID = savedId;
                     dto.Status = "Item saved";
                 }
                 else
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Save failed";
-                    return dto;
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(ct);
-                //TODO log error
+                // No-op if ExecuteInTransactionAsync or CommitAsync already ended the transaction.
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                _logger.LogError(ex, "Error saving cost entry");
                 dto.AppError = "Error on save";
-                return dto;
             }
 
             return dto;
         }
 
-        public async Task<UpdateCostEntryDTO> UpdateCostEntry(CostEntry costEntry, string userId, CancellationToken ct)
+        public async Task<UpdateCostEntryDTO> UpdateCostEntry(int activeOrgId, CostEntry costEntry, string userId, CancellationToken ct)
         {
             var dto = new UpdateCostEntryDTO();
 
-            if (!await _unitOfWork.CostEntries.AllowGetCostEntry(costEntry.ID, userId, ct))
-            {
-                dto.AppError = "Error: Not found";
-                return dto;
-            }
-
-            // Getting project details to check org membership.
-            var storedCostEntry = await _unitOfWork.CostEntries.GetCostEntryAndRelatedFields(costEntry.ID, userId, ct);
-
-            if (storedCostEntry == null)
-            {
-                dto.AppError = "Error: Not found";
-                return dto;
-            }
-
-            // Get the org Id before the project is possibly changed on the object during mapping.
-            var originalOrgID = storedCostEntry.Project.Client.OrgID;
-
-            // Check that the new project is in the same org as old project.
-            var project = await _unitOfWork.Projects.GetProjectAndRelatedFields(costEntry.ProjectID, ct);
-
-            if (project == null)
-            {
-                dto.AppError = "Error: Project setting error";
-                return dto;
-            }
-
-            if (project.Client.OrgID != originalOrgID)
-            {
-                dto.AppError = "Error: Project setting error";
-                return dto;
-            }
-
-            // Mapping should never overwrite user
-            costEntry.MapTo(storedCostEntry);
-
-            if (!await _unitOfWork.CostEntries.AllowUpdateCostEntry(storedCostEntry.ID, userId, project.Client.OrgID, ct))
-            {
-                dto.AppError = "Error: Action not allowed";
-                return dto;
-            }
+            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
             try
             {
-                await _unitOfWork.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+                // RLS hides cost entries outside the active org, so they come back as not found.
+                var storedCostEntry = await _unitOfWork.CostEntries.GetCostEntry(costEntry.ID, ct);
 
+                if (storedCostEntry == null)
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = "Error: Not found";
+                    return dto;
+                }
+
+                // Only the cost entry creator can update it.
+                if (storedCostEntry.AppUserID != userId)
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = "Error: Action not allowed";
+                    return dto;
+                }
+
+                // Mapping never overwrites the user or org.
+                costEntry.MapTo(storedCostEntry);
+
+                // 0 if the new project or category isn't in the cost entry's org (composite FKs).
                 var affectedRows = await _unitOfWork.CostEntries.UpdateCostEntry(storedCostEntry, ct);
 
                 if (affectedRows > 0)
@@ -194,50 +165,45 @@ namespace VontaGenta.Services
                 }
                 else
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Update failed";
-                    // TODO log error
-                    return dto;
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(ct);
-                //TODO log error
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                _logger.LogError(ex, "Error updating cost entry {CostEntryId}", costEntry.ID);
                 dto.AppError = "Error: Error on update";
-                return dto;
             }
 
             return dto;
         }
 
-        public async Task<DeleteCostEntryDTO> DeleteCostEntry(int id, string userId, CancellationToken ct)
+        public async Task<DeleteCostEntryDTO> DeleteCostEntry(int activeOrgId, int id, string userId, CancellationToken ct)
         {
             var dto = new DeleteCostEntryDTO();
 
-            if (!await _unitOfWork.CostEntries.AllowGetCostEntry(id, userId, ct))
-            {
-                dto.AppError = "Error: Not found";
-                return dto;
-            }
-
-            var costEntry = await _unitOfWork.CostEntries.GetCostEntryAndRelatedFields(id, userId, ct);
-
-            if (costEntry == null)
-            {
-                dto.AppError = "Error: Not found";
-                return dto;
-            }
-
-            if (!await _unitOfWork.CostEntries.AllowUpdateCostEntry(costEntry.ID, userId, costEntry.Project.Client.OrgID, ct))
-            {
-                dto.AppError = "Error: Action not allowed";
-                return dto;
-            }
+            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
             try
             {
-                await _unitOfWork.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+                // RLS hides cost entries outside the active org, so they come back as not found.
+                var costEntry = await _unitOfWork.CostEntries.GetCostEntry(id, ct);
+
+                if (costEntry == null)
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = "Error: Not found";
+                    return dto;
+                }
+
+                // Only the cost entry creator can delete it.
+                if (costEntry.AppUserID != userId)
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = "Error: Action not allowed";
+                    return dto;
+                }
 
                 var affectedRows = await _unitOfWork.CostEntries.DeleteCostEntry(costEntry, ct);
 
@@ -248,21 +214,18 @@ namespace VontaGenta.Services
                 }
                 else
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Failed to delete item. There might be existing data associated to this item which is blocking the deletion.";
-                    return dto;
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(ct);
-                // TODO log error
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                _logger.LogError(ex, "Error deleting cost entry {CostEntryId}", id);
                 dto.AppError = "Error: Error on delete";
-                return dto;
             }
 
             return dto;
         }
-
     }
 }

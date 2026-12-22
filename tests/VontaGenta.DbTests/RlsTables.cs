@@ -9,8 +9,9 @@ namespace VontaGenta.DbTests
     public static class RlsTables
     {
         /// <summary>
-        /// INSERT statements for one row. They take @OrgId and @UserId, and
-        /// @ClientId for a client in the same org (projects has a composite FK to clients).
+        /// INSERT statements for one row. They take @OrgId and @UserId, plus @ClientId,
+        /// @ProjectId and @CostCategoryId for rows in the same org, for the composite FKs
+        /// (projects to clients, costentries to projects and costcategories).
         /// </summary>
         public static readonly IReadOnlyDictionary<string, string> InsertSql = new Dictionary<string, string>
         {
@@ -18,6 +19,11 @@ namespace VontaGenta.DbTests
                 "INSERT INTO clients (name, appuserid, orgid) VALUES ('rls test', @UserId, @OrgId)",
             ["costcategories"] =
                 "INSERT INTO costcategories (name, appuserid, orgid) VALUES ('rls test', @UserId, @OrgId)",
+            ["costentries"] =
+                """
+                INSERT INTO costentries (entrydate, name, categoryid, amount, currencyid, appuserid, projectid, orgid)
+                VALUES (now(), 'rls test', @CostCategoryId, 1.00, (SELECT min(id) FROM currencies), @UserId, @ProjectId, @OrgId)
+                """,
             ["projects"] =
                 """
                 INSERT INTO projects (name, startdate, enddate, appuserid, clientid, orgid)
