@@ -182,38 +182,5 @@ namespace VontaGenta.Data
                 return 0;
             }
         }
-
-        #region Permissions
-
-        // Allow getting a cost category if the user is an org member.
-        // Only CostEntriesService still uses this. Remove it when cost entries move to RLS.
-        public async Task<bool> AllowGetCostCategory(int categoryId, string userId, CancellationToken ct)
-        {
-            try
-            {
-                var parameters = new { CategoryId = categoryId, AppUserId = userId };
-                var sql = @"SELECT
-                            true
-                            FROM costcategories
-                            INNER JOIN userorgs ON userorgs.orgid = costcategories.orgid
-                            WHERE userorgs.appuserid = @AppUserId
-                                AND costcategories.id = @CategoryId;";
-
-                var command = new CommandDefinition(
-                                    sql,
-                                    parameters,
-                                    cancellationToken: ct
-                                );
-
-                return (await Connection.QueryAsync<bool>(command)).FirstOrDefault();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return false;
-            }
-        }
-
-        #endregion
     }
 }

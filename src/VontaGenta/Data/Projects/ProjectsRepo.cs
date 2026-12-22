@@ -212,41 +212,5 @@ namespace VontaGenta.Data
                 return 0;
             }
         }
-
-        #region Permissions
-
-        // Allow getting project if user is an org member.
-        // Only CostEntriesService still uses this. Remove it when cost entries move to RLS.
-        public async Task<bool> AllowGetProject(int projectId, string userId, CancellationToken ct)
-        {
-            try
-            {
-
-                var parameters = new { ProjectId = projectId, AppUserId = userId };
-                var sql = @"SELECT
-                            true
-                            FROM projects
-                            INNER JOIN clients ON clients.id = projects.clientid
-                            INNER JOIN orgs ON orgs.id = clients.orgid
-                            INNER JOIN userorgs ON userorgs.orgid = clients.orgid
-                            WHERE userorgs.appuserid = @AppUserId
-                                AND projects.id = @ProjectId;";
-
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct
-                );
-
-                return (await Connection.QueryAsync<bool>(command)).FirstOrDefault();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return false;
-            }
-        }
-
-        #endregion
     }
 }

@@ -96,7 +96,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var countDto = await _costEntriesService.GetTotalCountCostEntriesForMemberOrg(user.Id, activeOrg.ID, vm.Year, vm.Month, ct);
+            var countDto = await _costEntriesService.GetTotalCountCostEntriesForOrg(activeOrg.ID, vm.Year, vm.Month, ct);
 
             if (!countDto.IsSuccess)
             {
@@ -106,7 +106,7 @@ namespace VontaGenta.Controllers
 
             vm.TotalCount = countDto.Total;
 
-            var dto = await _costEntriesService.GetCostEntriesForMemberOrg(user.Id, activeOrg.ID, vm.Year, vm.Month, vm.Page, vm.ItemsPerPage, ct);
+            var dto = await _costEntriesService.GetCostEntriesForOrg(activeOrg.ID, vm.Year, vm.Month, vm.Page, vm.ItemsPerPage, ct);
 
             if (!dto.IsSuccess)
             {
@@ -144,7 +144,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costEntriesService.GetCostEntryAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _costEntriesService.GetCostEntryAndRelatedFields(activeOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -231,7 +231,7 @@ namespace VontaGenta.Controllers
 
             vm.MapTo(costEntry);
 
-            var dto = await _costEntriesService.SaveCostEntry(costEntry, user.Id, ct);
+            var dto = await _costEntriesService.SaveCostEntry(activeOrg.ID, costEntry, user.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -276,7 +276,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costEntriesService.GetCostEntryAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _costEntriesService.GetCostEntryAndRelatedFields(activeOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -338,7 +338,7 @@ namespace VontaGenta.Controllers
 
                 vm.MapTo(editedCostEntry);
 
-                var dto = await _costEntriesService.UpdateCostEntry(editedCostEntry, user.Id, ct);
+                var dto = await _costEntriesService.UpdateCostEntry(activeOrg.ID, editedCostEntry, user.Id, ct);
 
                 if (!dto.IsSuccess)
                 {
@@ -372,7 +372,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costEntriesService.GetCostEntryAndRelatedFields(id.Value, user.Id, ct);
+            var dto = await _costEntriesService.GetCostEntryAndRelatedFields(activeOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -407,7 +407,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var deleteDto = await _costEntriesService.DeleteCostEntry(id, user.Id, ct);
+            var deleteDto = await _costEntriesService.DeleteCostEntry(activeOrg.ID, id, user.Id, ct);
 
             if (!deleteDto.IsSuccess)
             {
