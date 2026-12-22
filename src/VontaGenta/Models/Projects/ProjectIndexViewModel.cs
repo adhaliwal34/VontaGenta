@@ -7,8 +7,6 @@ namespace VontaGenta.Models
         // For the field labels
         public ProjectDetailsViewModel Project { get; set; }
         public List<ProjectDetailsViewModel> List { get; set; }
-        public bool CanCreate { get; set; }
-        public bool CanEditOrDelete { get; set; }
 
         public ProjectIndexViewModel()
         {
