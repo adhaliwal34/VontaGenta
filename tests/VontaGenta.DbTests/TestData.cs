@@ -1,7 +1,7 @@
 namespace VontaGenta.DbTests
 {
     /// <summary>The rows one org owns in the test database.</summary>
-    public sealed record OrgRows(int OrgId, string UserId, int ClientId, int CostCategoryId, int ProjectId, int CostEntryId)
+    public sealed record OrgRows(int OrgId, string UserId, int ClientId, int CostCategoryId, int ProjectId, int CostEntryId, int RevenueId)
     {
         /// <summary>The ID of this org's row in an RLS table.</summary>
         public int RowId(string table) => table switch
@@ -10,6 +10,7 @@ namespace VontaGenta.DbTests
             "costcategories" => CostCategoryId,
             "costentries" => CostEntryId,
             "projects" => ProjectId,
+            "revenues" => RevenueId,
             _ => throw new ArgumentException($"No test row for table {table}. Add one to TestData.", nameof(table)),
         };
     }
@@ -72,7 +73,15 @@ namespace VontaGenta.DbTests
                 """,
                 new { p.Name, p.UserId, p.OrgId, CostCategoryId = costCategoryId, ProjectId = projectId }, tx);
 
-            return new OrgRows(orgId, userId, clientId, costCategoryId, projectId, costEntryId);
+            var revenueId = await conn.ExecuteScalarAsync<int>(
+                """
+                INSERT INTO revenues (entrydate, amount, currencyid, appuserid, projectid, orgid)
+                VALUES (now(), 1.00, (SELECT min(id) FROM currencies), @UserId, @ProjectId, @OrgId)
+                RETURNING id
+                """,
+                new { p.UserId, p.OrgId, ProjectId = projectId }, tx);
+
+            return new OrgRows(orgId, userId, clientId, costCategoryId, projectId, costEntryId, revenueId);
         }
     }
 }

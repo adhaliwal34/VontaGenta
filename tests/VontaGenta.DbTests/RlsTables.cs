@@ -11,7 +11,7 @@ namespace VontaGenta.DbTests
         /// <summary>
         /// INSERT statements for one row. They take @OrgId and @UserId, plus @ClientId,
         /// @ProjectId and @CostCategoryId for rows in the same org, for the composite FKs
-        /// (projects to clients, costentries to projects and costcategories).
+        /// (projects to clients, costentries to projects and costcategories, revenues to projects).
         /// </summary>
         public static readonly IReadOnlyDictionary<string, string> InsertSql = new Dictionary<string, string>
         {
@@ -28,6 +28,11 @@ namespace VontaGenta.DbTests
                 """
                 INSERT INTO projects (name, startdate, enddate, appuserid, clientid, orgid)
                 VALUES ('rls test', now(), now(), @UserId, @ClientId, @OrgId)
+                """,
+            ["revenues"] =
+                """
+                INSERT INTO revenues (entrydate, amount, currencyid, appuserid, projectid, orgid)
+                VALUES (now(), 1.00, (SELECT min(id) FROM currencies), @UserId, @ProjectId, @OrgId)
                 """,
         };
 
