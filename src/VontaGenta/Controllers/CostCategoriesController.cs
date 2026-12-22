@@ -52,10 +52,8 @@ namespace VontaGenta.Controllers
 
             var vm = new CostCategoryIndexViewModel();
 
-            // TODO: get org
-            // TODO: check that user is the org owner or member
-            // TODO: check authorisation based on owner or member status
-            // Currently it's true because only the owner can get here.
+            // Any org member can create, edit and delete cost categories for now.
+            // TODO: #31 limit this to the org admin.
             vm.CanCreate = vm.CanEditOrDelete = true;
 
             foreach (var item in dto.List)
