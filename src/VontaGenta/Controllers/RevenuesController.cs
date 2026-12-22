@@ -57,7 +57,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _revenuesService.GetRevenues(vm.FilterByDate, user.TimeZone.ZoneId, user.Id, activeOrg.ID, ct);
+            var dto = await _revenuesService.GetRevenues(activeOrg.ID, vm.FilterByDate, user.TimeZone.ZoneId, user.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -161,7 +161,7 @@ namespace VontaGenta.Controllers
                 var revenue = new Revenue();
                 vm.MapTo(revenue);
 
-                var dto = await _revenuesService.SaveRevenue(revenue, user.Id, ct);
+                var dto = await _revenuesService.SaveRevenue(activeOrg.ID, revenue, user.Id, ct);
 
                 if (!dto.IsSuccess)
                 {
@@ -193,7 +193,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _revenuesService.GetRevenueAndRelatedFieldsById(id, user.Id, user.TimeZone.ZoneId, ct);
+            var dto = await _revenuesService.GetRevenueAndRelatedFieldsById(activeOrg.ID, id, user.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -222,7 +222,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _revenuesService.GetRevenueAndRelatedFieldsById(id, user.Id, user.TimeZone.ZoneId, ct);
+            var dto = await _revenuesService.GetRevenueAndRelatedFieldsById(activeOrg.ID, id, user.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -276,8 +276,6 @@ namespace VontaGenta.Controllers
                 return View(vm);
             }
 
-            var getRevenueDto = await _revenuesService.GetRevenueById(id, user.Id, ct);
-
             var updatedRevenue = new Revenue { ID = id };
 
             vm.MapTo(updatedRevenue);
@@ -285,7 +283,7 @@ namespace VontaGenta.Controllers
             // Since updated Revenue comes from a view model it doesn't have all the required fields.
             updatedRevenue.AppUserID = user.Id;
 
-            var dto = await _revenuesService.UpdateRevenue(updatedRevenue, user.Id, ct);
+            var dto = await _revenuesService.UpdateRevenue(activeOrg.ID, updatedRevenue, user.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -312,7 +310,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _revenuesService.GetRevenueAndRelatedFieldsById(id, user.Id, user.TimeZone.ZoneId, ct);
+            var dto = await _revenuesService.GetRevenueAndRelatedFieldsById(activeOrg.ID, id, user.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -343,7 +341,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _revenuesService.DeleteRevenue(id, user.Id, ct);
+            var dto = await _revenuesService.DeleteRevenue(activeOrg.ID, id, user.Id, ct);
 
             if (!dto.IsSuccess)
             {

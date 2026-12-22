@@ -13,12 +13,14 @@ namespace VontaGenta.Data
             Logger.LogInformation("RevenuesRepo instantiated");
         }
 
-        // TODO currently only creator of items can get the items.
-        public async Task<IEnumerable<Revenue>> GetRevenuesAndRelatedFields(DateTime appDate, string userId, int orgId, CancellationToken ct)
+        // Only the user's own revenues. Other users' revenues in the org are not listed.
+        public async Task<List<Revenue>> GetRevenuesForOrgAndUser(int activeOrgId, string userId, DateTime appDate, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             try
             {
-                var parameters = new { AppUserId = userId, EntryDate = appDate, OrgId = orgId };
+                var tran = tx ?? Transaction;
+
+                var parameters = new { OrgId = activeOrgId, AppUserId = userId, EntryDate = appDate };
                 var sql = @"SELECT
                         revenues.*
                         ,aspnetusers.*
@@ -31,18 +33,17 @@ namespace VontaGenta.Data
                         INNER JOIN currencies ON currencies.id = revenues.currencyid
                         INNER JOIN projects ON projects.id = revenues.projectid
                         INNER JOIN clients ON clients.id = projects.clientid
-                        INNER JOIN orgs ON orgs.id = clients.orgid
-                        INNER JOIN userorgs ON userorgs.orgid = clients.orgid
+                        INNER JOIN orgs ON orgs.id = revenues.orgid
                         WHERE
-                            revenues.appuserid = @AppUserId
-                            AND revenues.entrydate = @EntryDate
-                            AND userorgs.orgid = @OrgId
-                            AND userorgs.appuserid = @AppUserId;";
+                            revenues.orgid = @OrgId
+                            AND revenues.appuserid = @AppUserId
+                            AND revenues.entrydate = @EntryDate;";
 
                 var command = new CommandDefinition(
                     sql,
                     parameters,
-                    cancellationToken: ct
+                    cancellationToken: ct,
+                    transaction: tran
                 );
 
                 return (await Connection.QueryAsync<Revenue, AppUser, Currency, Project, Client, Org, Revenue>(command, (revenue, appUser, currency, project, client, org) =>
@@ -58,14 +59,15 @@ namespace VontaGenta.Data
             catch (Exception ex)
             {
                 Logger.LogError("Error: {Exception}", ex);
-                return [];
+                throw;
             }
         }
 
-        public async Task<Revenue?> GetRevenueById(int id, CancellationToken ct)
+        public async Task<Revenue?> GetRevenue(int id, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             try
             {
+                var tran = tx ?? Transaction;
 
                 var parameters = new { Id = id };
                 var sql = @"SELECT
@@ -77,7 +79,8 @@ namespace VontaGenta.Data
                 var command = new CommandDefinition(
                     sql,
                     parameters,
-                    cancellationToken: ct
+                    cancellationToken: ct,
+                    transaction: tran
                 );
 
                 return (await Connection.QueryAsync<Revenue>(command)).FirstOrDefault();
@@ -85,14 +88,16 @@ namespace VontaGenta.Data
             catch (Exception ex)
             {
                 Logger.LogError("Error: {Exception}", ex);
-                return null;
+                throw;
             }
         }
 
-        public async Task<Revenue?> GetRevenueAndRelatedFields(int id, CancellationToken ct)
+        public async Task<Revenue?> GetRevenueAndRelatedFields(int id, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             try
             {
+                var tran = tx ?? Transaction;
+
                 var parameters = new { Id = id };
                 var sql = @"SELECT
                         revenues.*
@@ -109,7 +114,8 @@ namespace VontaGenta.Data
                 var command = new CommandDefinition(
                     sql,
                     parameters,
-                    cancellationToken: ct
+                    cancellationToken: ct,
+                    transaction: tran
                 );
 
                 return (await Connection.QueryAsync<Revenue, Project, AppUser, Currency, Revenue>(command, (revenue, project, appUser, currency) =>
@@ -123,10 +129,11 @@ namespace VontaGenta.Data
             catch (Exception ex)
             {
                 Logger.LogError("Error: {Exception}", ex);
-                return null;
+                throw;
             }
         }
 
+        // Returns the new ID, or 0 if the project isn't in the active org.
         public async Task<int> SaveRevenue(Revenue revenue, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             if (revenue == null)
@@ -134,28 +141,25 @@ namespace VontaGenta.Data
                 return 0;
             }
 
-            try
-            {
-                var tran = tx ?? Transaction;
+            var tran = tx ?? Transaction;
 
-                var parameters = new { revenue.Description, revenue.Amount, revenue.CurrencyID, revenue.EntryDate, revenue.AppUserID, revenue.ProjectID };
-                var sql = @"INSERT INTO revenues (description, amount, currencyid, entrydate, appuserid, projectid)
-                            SELECT @Description, @Amount, @CurrencyID, @EntryDate, @AppUserID, @ProjectID;";
+            var parameters = new { revenue.Description, revenue.Amount, revenue.CurrencyID, revenue.EntryDate, revenue.AppUserID, revenue.ProjectID, revenue.OrgID };
+            // Selecting from projects applies its RLS policy, so a project outside the
+            // active org is not visible and no row is inserted.
+            var sql = @"INSERT INTO revenues (description, amount, currencyid, entrydate, appuserid, projectid, orgid)
+                        SELECT @Description, @Amount, @CurrencyID, @EntryDate, @AppUserID, @ProjectID, @OrgID
+                        FROM projects
+                        WHERE projects.id = @ProjectID
+                        RETURNING id;";
 
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct,
-                    transaction: tran
-                );
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct,
+                transaction: tran
+            );
 
-                return await Connection.ExecuteAsync(command);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return 0;
-            }
+            return await Connection.QuerySingleOrDefaultAsync<int>(command);
         }
 
         public async Task<int> DeleteRevenue(int id, CancellationToken ct, NpgsqlTransaction? tx = null)
@@ -195,6 +199,8 @@ namespace VontaGenta.Data
             {
                 var tran = tx ?? Transaction;
 
+                // AppUser and org are not modifiable. The composite FK rejects a project
+                // from another org.
                 var parameters = new { revenue.ID, revenue.Description, revenue.Amount, revenue.CurrencyID, revenue.EntryDate, revenue.ProjectID };
                 var sql = @"UPDATE revenues
                             SET description = @Description, amount = @Amount, currencyid = @CurrencyID, entrydate = @EntryDate, projectid = @ProjectID
@@ -215,37 +221,5 @@ namespace VontaGenta.Data
                 return 0;
             }
         }
-
-        #region Permissions
-
-        // Test that user is the creator.
-        public async Task<bool> CanGetRevenue(int id, string userId, CancellationToken ct)
-        {
-            try
-            {
-                var parameters = new { AppUserId = userId, Id = id };
-                var sql = @"SELECT
-                        true
-                        FROM revenues
-                        WHERE
-                            revenues.appuserid = @AppUserId
-                            AND revenues.id = @Id;";
-
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct
-                );
-
-                return (await Connection.QueryAsync<bool>(command)).FirstOrDefault();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return false;
-            }
-        }
-
-        #endregion
     }
 }

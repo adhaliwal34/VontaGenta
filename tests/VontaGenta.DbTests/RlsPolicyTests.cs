@@ -70,8 +70,9 @@ namespace VontaGenta.DbTests
             await using var conn = await db.OpenAppConnectionAsync();
             await using var tx = await BeginAsOrgAsync(conn, Data.OrgA.OrgId);
 
+            // Every RLS table has orgid, and a visible row counts as updated even when nothing changes
             var affected = await conn.ExecuteAsync(
-                $"UPDATE {table} SET name = 'changed' WHERE id = @Id", new { Id = Data.OrgB.RowId(table) }, tx);
+                $"UPDATE {table} SET orgid = orgid WHERE id = @Id", new { Id = Data.OrgB.RowId(table) }, tx);
 
             Assert.Equal(0, affected);
         }
@@ -182,6 +183,33 @@ namespace VontaGenta.DbTests
             var error = await Assert.ThrowsAsync<PostgresException>(() =>
                 conn.ExecuteAsync("UPDATE costentries SET projectid = @ProjectId WHERE id = @Id",
                     new { Data.OrgB.ProjectId, Id = Data.OrgA.CostEntryId }, tx));
+
+            Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, error.SqlState);
+        }
+
+        [Fact]
+        public async Task RevenueCantUseAnotherOrgsProject()
+        {
+            // The composite FK (projectid, orgid) -> projects (id, orgid), not the policy, stops this
+            await using var conn = await db.OpenAppConnectionAsync();
+            await using var tx = await BeginAsOrgAsync(conn, Data.OrgA.OrgId);
+
+            var error = await Assert.ThrowsAsync<PostgresException>(() =>
+                conn.ExecuteAsync(RlsTables.InsertSql["revenues"],
+                    InsertParams(Data.OrgA) with { ProjectId = Data.OrgB.ProjectId }, tx));
+
+            Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, error.SqlState);
+        }
+
+        [Fact]
+        public async Task RevenueCantMoveToAnotherOrgsProject()
+        {
+            await using var conn = await db.OpenAppConnectionAsync();
+            await using var tx = await BeginAsOrgAsync(conn, Data.OrgA.OrgId);
+
+            var error = await Assert.ThrowsAsync<PostgresException>(() =>
+                conn.ExecuteAsync("UPDATE revenues SET projectid = @ProjectId WHERE id = @Id",
+                    new { Data.OrgB.ProjectId, Id = Data.OrgA.RevenueId }, tx));
 
             Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, error.SqlState);
         }

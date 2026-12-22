@@ -174,10 +174,17 @@ def insert_test_data(db, app_dll, user, admin):
                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
                 (today_date, "Test cost entry", "test", cost_category_id, "10.00", user_id, project_id, currency_id))
 
-        revenue_id = insert_returning_id(cursor,
-            """INSERT INTO revenues (description, entrydate, amount, appuserid, projectid, currencyid)
-               VALUES (%s, %s, %s, %s, %s, %s)""",
-            ("test", today_date, "10.00", user_id, project_id, currency_id))
+        # revenues.orgid only exists in schemas with row level security on revenues
+        if has_column(cursor, "revenues", "orgid"):
+            revenue_id = insert_returning_id(cursor,
+                """INSERT INTO revenues (description, entrydate, amount, appuserid, projectid, currencyid, orgid)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                ("test", today_date, "10.00", user_id, project_id, currency_id, org_id))
+        else:
+            revenue_id = insert_returning_id(cursor,
+                """INSERT INTO revenues (description, entrydate, amount, appuserid, projectid, currencyid)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                ("test", today_date, "10.00", user_id, project_id, currency_id))
 
         timesheet_id = insert_returning_id(cursor,
             """INSERT INTO timesheets (name, description, datetimestart, datetimeend, appuserid, projectid)
