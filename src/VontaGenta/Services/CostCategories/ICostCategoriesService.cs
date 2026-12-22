@@ -4,10 +4,10 @@ namespace VontaGenta.Services
 {
     public interface ICostCategoriesService
     {
-        Task<DeleteCategoryDTO> DeleteCategory(int id, string userId, CancellationToken ct);
-        Task<GetCategoriesDTO> GetCategoriesForMemberOrg(string userId, int orgId, CancellationToken ct);
-        Task<GetCategoryDTO> GetCategory(int id, string userId, CancellationToken ct);
-        Task<SaveCategoryDTO> SaveCategory(Category category, string userId, CancellationToken ct);
-        Task<UpdateCategoryDTO> UpdateCategory(Category category, string userId, CancellationToken ct);
+        Task<GetCategoriesDTO> GetCategoriesForOrg(int activeOrgId, CancellationToken ct);
+        Task<GetCategoryDTO> GetCategory(int activeOrgId, int id, CancellationToken ct);
+        Task<SaveCategoryDTO> SaveCategory(int activeOrgId, Category category, string userId, CancellationToken ct);
+        Task<UpdateCategoryDTO> UpdateCategory(int activeOrgId, Category category, CancellationToken ct);
+        Task<DeleteCategoryDTO> DeleteCategory(int activeOrgId, int id, CancellationToken ct);
     }
 }

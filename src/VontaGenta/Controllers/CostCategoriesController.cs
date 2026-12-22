@@ -37,7 +37,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costCategoriesService.GetCategoriesForMemberOrg(user.Id, activeOrg.ID, ct);
+            var dto = await _costCategoriesService.GetCategoriesForOrg(activeOrg.ID, ct);
 
             if (!dto.IsSuccess)
             {
@@ -52,10 +52,8 @@ namespace VontaGenta.Controllers
 
             var vm = new CostCategoryIndexViewModel();
 
-            // TODO: get org
-            // TODO: check that user is the org owner or member
-            // TODO: check authorisation based on owner or member status
-            // Currently it's true because only the owner can get here.
+            // Any org member can create, edit and delete cost categories for now.
+            // TODO: #31 limit this to the org admin.
             vm.CanCreate = vm.CanEditOrDelete = true;
 
             foreach (var item in dto.List)
@@ -83,7 +81,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costCategoriesService.GetCategory(id.Value, user.Id, ct);
+            var dto = await _costCategoriesService.GetCategory(activeOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -141,7 +139,7 @@ namespace VontaGenta.Controllers
             category.AppUserID = user.Id;
             category.OrgID = activeOrg.ID;
 
-            var dto = await _costCategoriesService.SaveCategory(category, user.Id, ct);
+            var dto = await _costCategoriesService.SaveCategory(activeOrg.ID, category, user.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -168,7 +166,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costCategoriesService.GetCategory(id.Value, user.Id, ct);
+            var dto = await _costCategoriesService.GetCategory(activeOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -208,7 +206,7 @@ namespace VontaGenta.Controllers
 
             editedCategory.AppUserID = user.Id;
 
-            var dto = await _costCategoriesService.UpdateCategory(editedCategory, user.Id, ct);
+            var dto = await _costCategoriesService.UpdateCategory(activeOrg.ID, editedCategory, ct);
 
             if (!dto.IsSuccess)
             {
@@ -235,7 +233,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costCategoriesService.GetCategory(id.Value, user.Id, ct);
+            var dto = await _costCategoriesService.GetCategory(activeOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -269,7 +267,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costCategoriesService.DeleteCategory(id.Value, user.Id, ct);
+            var dto = await _costCategoriesService.DeleteCategory(activeOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {

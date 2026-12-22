@@ -10,6 +10,7 @@ ASP.NET Core MVC app on .NET 10 (SDK pinned in [global.json](global.json)) with 
 - Run: `dotnet run --project src/VontaGenta/VontaGenta.csproj`
 - Tests (xUnit, in [tests/VontaGenta.Tests](tests/VontaGenta.Tests)): `dotnet test VontaGenta.sln`
 - Single test: `dotnet test tests/VontaGenta.Tests/VontaGenta.Tests.csproj --filter "FullyQualifiedName~DapperHelperTests"`
+- Database tests (xUnit v3, in [tests/VontaGenta.DbTests](tests/VontaGenta.DbTests)) check the row level security policies directly, connected as a non-owner app role. They run as part of `dotnet test` and need the same `PG*` superuser env vars as the browser tests, which they use to create and drop a throwaway database. Without `PGUSER` they're skipped. When a table gets RLS, add it to `RlsTables.cs` and its test rows to `TestData.cs`. `RlsSchemaTests` fails until you do.
 - Browser acceptance tests (Python, pytest and Selenium, in [tests/VontaGenta.Web.AcceptanceTests](tests/VontaGenta.Web.AcceptanceTests)): `python run_tests.py` from that folder with its `.venv` active. They need the `PGHOST`/`PGPORT`/`PGUSER`/`PGPASSWORD` env vars for a superuser, and they create and drop a throwaway database and build and run their own copy of the app. `dotnet test` doesn't run them. See the folder's README.
 
 - Format check: `dotnet format --verify-no-changes VontaGenta.sln` (run `dotnet format VontaGenta.sln` to fix). Keep it passing.
@@ -29,12 +30,17 @@ Layering: `Controllers` → `Services` → `Data` (repos) → PostgreSQL. Each f
 - Entity Framework (`ApplicationDbContext`) is used only for ASP.NET Identity (`AppUser`, roles) and Identity UI under `Areas/Identity`.
 - All domain queries are raw SQL through Dapper over an `NpgsqlConnection` held by `UnitOfWork` ([Data/UnitofWork.cs](src/VontaGenta/Data/UnitofWork.cs)). SQL uses lowercase Postgres table and column names (`clients`, `aspnetusers`, `userorgs`).
 - Repos derive from `RepoBase`, which exposes `Connection` and `Transaction` from the unit of work. Services reach repos only through `IUnitOfWork` (for example `_unitOfWork.Clients`). Repos are created lazily inside `UnitOfWork`. Adding a repo means editing `IUnitOfWork`, `UnitOfWork` (field, property and lazy initialiser) and the feature's DI extension.
-- Services open transactions explicitly (`BeginTransactionAsync` / `CommitAsync` / `RollbackAsync`) for writes.
+- Services open transactions explicitly (`BeginTransactionAsync` / `CommitAsync` / `RollbackAsync`), for reads as well as writes on feature tables, because RLS needs the active org set in the transaction (see below). Roll back with `CancellationToken.None`, so a cancelled request still ends the transaction.
 - `Helpers/DapperHelper.cs` builds bulk-insert SQL.
 - `Program.cs` sets `Npgsql.EnableLegacyTimestampBehavior`. Keep it when touching date/time code.
 
-### Authorization lives in the data layer
-Permission checks are hard-coded in SQL. Typically a service calls a repo `Allow*` method (for example `AllowGetClient`) that checks `userorgs` membership before fetching. Users see data only for orgs they belong to, and `BaseController.GetActiveOrgSetName` resolves the user's active org.
+### Authorisation: row level security on the active org
+- The app connects as `vonta_genta_app_user`, which doesn't own the tables, so Postgres row level security (RLS) applies. Every feature table (`clients`, `projects`, `costcategories`, `costentries`, `revenues`, `timesheets`) has an `orgid` column and an `org_member` policy that only matches rows whose `orgid` equals the `app.orgid` setting. `orgs`, `userorgs` and `orginvites` have no RLS. They hold memberships and are used to work out the active org.
+- `BaseController.GetActiveOrgSetName` resolves the user's active org. Controllers pass its ID to every service method, and the service does its work inside `_unitOfWork.BeginTransactionAsync(activeOrgId, …)` or `ExecuteInTransactionAsync(activeOrgId, …)`, which set `app.orgid` for that transaction only. Outside such a transaction a feature table returns no rows.
+- Repo SQL doesn't join `userorgs` to check membership, because RLS does the org filtering. A row in another org is simply missing, and services report it as "Error: Not found".
+- Inserts are written as `INSERT … SELECT … FROM <parent> WHERE <parent>.id = @ParentID`, so a parent in another org is invisible and nothing is inserted (the repo returns 0). Composite FKs such as `(projectid, orgid) → projects (id, orgid)` stop an update from pointing a row at another org's parent.
+- Creator-only rules are checked in services by comparing the stored row's `AppUserID` with the current user. Only the creator can update or delete projects, cost entries and timesheets. Any org member can update or delete clients and cost categories. Revenues are visible only to their creator. The revenues and timesheets lists show only the user's own rows.
+- A new feature table gets the same `orgid`, policy and composite FKs, and must be added to the database tests (see Commands).
 
 ### Services return DTOs, not exceptions
 Services return per-operation DTOs (`Services/<Feature>/*DTOs.cs`) with an `Error` string and an `IsSuccess` property. Controllers surface them through `BaseController.SetError` / `SetStatus` (TempData). Repos catch exceptions and use `ErrorHelpers.GetExceptionError`.

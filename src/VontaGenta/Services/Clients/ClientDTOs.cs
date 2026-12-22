@@ -26,8 +26,4 @@ namespace VontaGenta.Services
 
     public class DeleteClientDTO : RequestStatus { }
 
-    public class IsGetClientAllowedDTO : RequestStatus { }
-
-    public class AllowSaveClientDTO : RequestStatus { }
-
 }

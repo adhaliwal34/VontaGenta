@@ -22,6 +22,8 @@ namespace VontaGenta.Data
         NpgsqlTransaction? Transaction { get; }
 
         Task BeginTransactionAsync(IsolationLevel level = IsolationLevel.ReadCommitted, CancellationToken ct = default);
+        Task BeginTransactionAsync(int orgId, IsolationLevel level = IsolationLevel.ReadCommitted, CancellationToken ct = default);
+        Task<T> ExecuteInTransactionAsync<T>(int orgId, Func<Task<T>> work, IsolationLevel level = IsolationLevel.ReadCommitted, CancellationToken ct = default);
         Task CommitAsync(CancellationToken ct = default);
         Task RollbackAsync(CancellationToken ct = default);
     }

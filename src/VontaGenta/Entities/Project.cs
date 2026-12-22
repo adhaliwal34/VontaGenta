@@ -17,6 +17,7 @@ namespace VontaGenta.Entities
         public int ClientID { get; set; }
         [JsonIgnore]
         public virtual Client Client { get; set; }
+        public int OrgID { get; set; }
         [JsonIgnore]
         public string ProjectIdName { get { return $"{ID}:{Name}"; } }
     }

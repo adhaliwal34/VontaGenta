@@ -82,8 +82,8 @@ def add_admin_role(cursor, user_id):
         raise RuntimeError("The Administrator role is missing from the seed data.")
 
 
-def create_active_org(cursor, user_id, name):
-    """Creates an org for the user and makes it their active org."""
+def create_org_membership(cursor, user_id, name, is_active):
+    """Creates an org for the user and makes them a member, active or not."""
     cursor.execute(
         "INSERT INTO orgs (name, description, appuserid) VALUES (%s, %s, %s) RETURNING id",
         (name, "test", user_id),
@@ -91,10 +91,15 @@ def create_active_org(cursor, user_id, name):
     org_id = cursor.fetchone()[0]
 
     cursor.execute(
-        "INSERT INTO userorgs (appuserid, orgid, isactive) VALUES (%s, %s, true)",
-        (user_id, org_id),
+        "INSERT INTO userorgs (appuserid, orgid, isactive) VALUES (%s, %s, %s)",
+        (user_id, org_id, is_active),
     )
     return org_id
+
+
+def create_active_org(cursor, user_id, name):
+    """Creates an org for the user and makes it their active org."""
+    return create_org_membership(cursor, user_id, name, is_active=True)
 
 
 def has_column(cursor, table, column):
@@ -157,20 +162,41 @@ def insert_test_data(db, app_dll, user, admin):
             "INSERT INTO costcategories (name, description, appuserid, orgid) VALUES (%s, %s, %s, %s)",
             ("Test cost category", "test", user_id, org_id))
 
-        cost_entry_id = insert_returning_id(cursor,
-            """INSERT INTO costentries (entrydate, name, description, categoryid, amount, appuserid, projectid, currencyid)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-            (today_date, "Test cost entry", "test", cost_category_id, "10.00", user_id, project_id, currency_id))
+        # costentries.orgid only exists in schemas with row level security on cost entries
+        if has_column(cursor, "costentries", "orgid"):
+            cost_entry_id = insert_returning_id(cursor,
+                """INSERT INTO costentries (entrydate, name, description, categoryid, amount, appuserid, projectid, currencyid, orgid)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (today_date, "Test cost entry", "test", cost_category_id, "10.00", user_id, project_id, currency_id, org_id))
+        else:
+            cost_entry_id = insert_returning_id(cursor,
+                """INSERT INTO costentries (entrydate, name, description, categoryid, amount, appuserid, projectid, currencyid)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                (today_date, "Test cost entry", "test", cost_category_id, "10.00", user_id, project_id, currency_id))
 
-        revenue_id = insert_returning_id(cursor,
-            """INSERT INTO revenues (description, entrydate, amount, appuserid, projectid, currencyid)
-               VALUES (%s, %s, %s, %s, %s, %s)""",
-            ("test", today_date, "10.00", user_id, project_id, currency_id))
+        # revenues.orgid only exists in schemas with row level security on revenues
+        if has_column(cursor, "revenues", "orgid"):
+            revenue_id = insert_returning_id(cursor,
+                """INSERT INTO revenues (description, entrydate, amount, appuserid, projectid, currencyid, orgid)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                ("test", today_date, "10.00", user_id, project_id, currency_id, org_id))
+        else:
+            revenue_id = insert_returning_id(cursor,
+                """INSERT INTO revenues (description, entrydate, amount, appuserid, projectid, currencyid)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                ("test", today_date, "10.00", user_id, project_id, currency_id))
 
-        timesheet_id = insert_returning_id(cursor,
-            """INSERT INTO timesheets (name, description, datetimestart, datetimeend, appuserid, projectid)
-               VALUES (%s, %s, %s, %s, %s, %s)""",
-            ("Test timesheet", "test", now, future_time, user_id, project_id))
+        # timesheets.orgid only exists in schemas with row level security on timesheets
+        if has_column(cursor, "timesheets", "orgid"):
+            timesheet_id = insert_returning_id(cursor,
+                """INSERT INTO timesheets (name, description, datetimestart, datetimeend, appuserid, projectid, orgid)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                ("Test timesheet", "test", now, future_time, user_id, project_id, org_id))
+        else:
+            timesheet_id = insert_returning_id(cursor,
+                """INSERT INTO timesheets (name, description, datetimestart, datetimeend, appuserid, projectid)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                ("Test timesheet", "test", now, future_time, user_id, project_id))
 
     data = SeededData(
         user_id=user_id,

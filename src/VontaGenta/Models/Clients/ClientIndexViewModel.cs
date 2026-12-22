@@ -7,8 +7,6 @@ namespace VontaGenta.Models
         // For the field labels
         public ClientDetailsViewModel Client { get; set; }
         public List<ClientDetailsViewModel> List { get; set; }
-        public bool CanCreate { get; set; }
-        public bool CanEditOrDelete { get; set; }
 
         public ClientIndexViewModel()
         {

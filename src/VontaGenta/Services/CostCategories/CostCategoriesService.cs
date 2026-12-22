@@ -8,57 +8,65 @@ namespace VontaGenta.Services
     public class CostCategoriesService : ICostCategoriesService
     {
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ILogger<CostCategoriesService> _logger;
 
-        public CostCategoriesService(IUnitOfWork unitOfWork)
+        public CostCategoriesService(IUnitOfWork unitOfWork, ILogger<CostCategoriesService> logger)
         {
             _unitOfWork = unitOfWork;
+            _logger = logger;
         }
 
-        public async Task<GetCategoriesDTO> GetCategoriesForMemberOrg(string userId, int orgId, CancellationToken ct)
+        public async Task<GetCategoriesDTO> GetCategoriesForOrg(int activeOrgId, CancellationToken ct)
         {
             var dto = new GetCategoriesDTO();
 
-            dto.List = await _unitOfWork.CostCategories.GetCategoriesForMemberOrg(userId, orgId, ct);
+            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
+            try
+            {
+                dto.List = await _unitOfWork.CostCategories.GetCategoriesForOrg(activeOrgId, ct);
+                await _unitOfWork.CommitAsync(ct);
+            }
+            catch (Exception ex)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                _logger.LogError(ex, "Error getting cost categories");
+                dto.AppError = "Error on getting categories";
+            }
 
             return dto;
         }
 
-        public async Task<GetCategoryDTO> GetCategory(int id, string userId, CancellationToken ct)
+        public async Task<GetCategoryDTO> GetCategory(int activeOrgId, int id, CancellationToken ct)
         {
             var dto = new GetCategoryDTO();
 
-            if (!await _unitOfWork.CostCategories.AllowGetCostCategory(id, userId, ct))
+            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
+            try
             {
-                dto.AppError = "Error: Not found";
-                return dto;
+                // RLS hides categories outside the active org, so they come back as not found.
+                dto.Category = await _unitOfWork.CostCategories.GetCategory(id, ct);
+                await _unitOfWork.CommitAsync(ct);
+
+                if (dto.Category == null)
+                {
+                    dto.AppError = "Error: Not found";
+                }
             }
-
-            dto.Category = await _unitOfWork.CostCategories.GetCategory(id, ct);
-
-            if (dto.Category == null)
+            catch (Exception ex)
             {
-                dto.AppError = "Error: Not found";
-                return dto;
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                _logger.LogError(ex, "Error getting cost category {CategoryId}", id);
+                dto.AppError = "Error on getting category";
             }
 
             return dto;
         }
 
-        public async Task<SaveCategoryDTO> SaveCategory(Category category, string userId, CancellationToken ct)
+        public async Task<SaveCategoryDTO> SaveCategory(int activeOrgId, Category category, string userId, CancellationToken ct)
         {
             var dto = new SaveCategoryDTO();
-
-            if (category.OrgID == 0)
-            {
-                dto.AppError = "Error: Org must be selected.";
-                return dto;
-            }
-
-            if (!await _unitOfWork.CostCategories.AllowCreateCostCategory(category, userId, ct))
-            {
-                dto.AppError = "Error: Action not allowed.";
-                return dto;
-            }
 
             if (category.AppUserID != userId)
             {
@@ -68,9 +76,9 @@ namespace VontaGenta.Services
 
             try
             {
-                await _unitOfWork.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-
-                var affectedRows = await _unitOfWork.CostCategories.SaveCategory(category, ct);
+                // The RLS policy rejects a category whose orgid isn't the active org.
+                var affectedRows = await _unitOfWork.ExecuteInTransactionAsync(activeOrgId,
+                    () => _unitOfWork.CostCategories.SaveCategory(category, ct), ct: ct);
 
                 if (affectedRows > 0)
                 {
@@ -79,48 +87,41 @@ namespace VontaGenta.Services
                 }
                 else
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Save failed";
-                    return dto;
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(ct);
-                //TODO log error
+                // No-op if ExecuteInTransactionAsync or CommitAsync already ended the transaction.
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                _logger.LogError(ex, "Error saving cost category");
                 dto.AppError = "Error on save";
-                return dto;
             }
 
             return dto;
         }
 
-        public async Task<UpdateCategoryDTO> UpdateCategory(Category category, string userId, CancellationToken ct)
+        public async Task<UpdateCategoryDTO> UpdateCategory(int activeOrgId, Category category, CancellationToken ct)
         {
             var dto = new UpdateCategoryDTO();
 
-            var storedCategory = await _unitOfWork.CostCategories.GetCategory(category.ID, ct);
-
-            if (storedCategory == null)
-            {
-                dto.AppError = "Error: Not found";
-                return dto;
-            }
-
-            category.OrgID = storedCategory.OrgID;
-
-            // Any org member can edit a cost category in their org.
-            if (!await _unitOfWork.CostCategories.AllowCreateCostCategory(category, userId, ct))
-            {
-                dto.AppError = "Error: Action not allowed.";
-                return dto;
-            }
-
-            category.MapTo(storedCategory);
+            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
             try
             {
-                await _unitOfWork.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+                // RLS hides categories outside the active org, so they come back as not found.
+                // Any member of the active org can edit its cost categories.
+                var storedCategory = await _unitOfWork.CostCategories.GetCategory(category.ID, ct);
+
+                if (storedCategory == null)
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = "Error: Not found";
+                    return dto;
+                }
+
+                category.MapTo(storedCategory);
 
                 var affectedRows = await _unitOfWork.CostCategories.UpdateCategory(storedCategory, ct);
 
@@ -131,44 +132,39 @@ namespace VontaGenta.Services
                 }
                 else
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Update failed";
-                    return dto;
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(ct);
-                // TODO log error
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                _logger.LogError(ex, "Error updating cost category {CategoryId}", category.ID);
                 dto.AppError = "Error: Error on update";
-                return dto;
             }
 
             return dto;
         }
 
-        public async Task<DeleteCategoryDTO> DeleteCategory(int id, string userId, CancellationToken ct)
+        public async Task<DeleteCategoryDTO> DeleteCategory(int activeOrgId, int id, CancellationToken ct)
         {
             var dto = new DeleteCategoryDTO();
 
-            var category = await _unitOfWork.CostCategories.GetCategory(id, ct);
-
-            if (category == null)
-            {
-                dto.AppError = "Error: Not found";
-                return dto;
-            }
-
-            // Any org member can delete a cost category in their org.
-            if (!await _unitOfWork.CostCategories.AllowCreateCostCategory(category, userId, ct))
-            {
-                dto.AppError = "Error: Action not allowed.";
-                return dto;
-            }
+            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
             try
             {
-                await _unitOfWork.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+                // RLS hides categories outside the active org, so they come back as not found.
+                // Any member of the active org can delete its cost categories.
+                var category = await _unitOfWork.CostCategories.GetCategory(id, ct);
+
+                if (category == null)
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = "Error: Not found";
+                    return dto;
+                }
+
                 var affectedRows = await _unitOfWork.CostCategories.DeleteCategory(category, ct);
 
                 if (affectedRows > 0)
@@ -178,17 +174,15 @@ namespace VontaGenta.Services
                 }
                 else
                 {
-                    await _unitOfWork.RollbackAsync(ct);
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Failed to delete item. There might be existing data associated to this item which is blocking the deletion.";
-                    return dto;
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(ct);
-                // TODO log error
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                _logger.LogError(ex, "Error deleting cost category {CategoryId}", id);
                 dto.AppError = "Error: Error on delete";
-                return dto;
             }
 
             return dto;
