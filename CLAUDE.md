@@ -10,6 +10,7 @@ ASP.NET Core MVC app on .NET 10 (SDK pinned in [global.json](global.json)) with 
 - Run: `dotnet run --project src/VontaGenta/VontaGenta.csproj`
 - Tests (xUnit, in [tests/VontaGenta.Tests](tests/VontaGenta.Tests)): `dotnet test VontaGenta.sln`
 - Single test: `dotnet test tests/VontaGenta.Tests/VontaGenta.Tests.csproj --filter "FullyQualifiedName~DapperHelperTests"`
+- Database tests (xUnit v3, in [tests/VontaGenta.DbTests](tests/VontaGenta.DbTests)) check the row level security policies directly, connected as a non-owner app role. They run as part of `dotnet test` and need the same `PG*` superuser env vars as the browser tests, which they use to create and drop a throwaway database. Without `PGUSER` they're skipped. When a table gets RLS, add it to `RlsTables.cs` and its test rows to `TestData.cs`. `RlsSchemaTests` fails until you do.
 - Browser acceptance tests (Python, pytest and Selenium, in [tests/VontaGenta.Web.AcceptanceTests](tests/VontaGenta.Web.AcceptanceTests)): `python run_tests.py` from that folder with its `.venv` active. They need the `PGHOST`/`PGPORT`/`PGUSER`/`PGPASSWORD` env vars for a superuser, and they create and drop a throwaway database and build and run their own copy of the app. `dotnet test` doesn't run them. See the folder's README.
 
 - Format check: `dotnet format --verify-no-changes VontaGenta.sln` (run `dotnet format VontaGenta.sln` to fix). Keep it passing.
