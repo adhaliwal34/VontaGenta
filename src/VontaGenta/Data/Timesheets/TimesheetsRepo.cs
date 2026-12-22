@@ -13,12 +13,14 @@ namespace VontaGenta.Data
             Logger.LogInformation("TimesheetsRepo instantiated");
         }
 
-        // Get timesheets in member org where user is the creator.
-        public async Task<IEnumerable<Timesheet>> GetTimesheetsAndRelatedFieldsForMemberOrg(DateTime fromDate, DateTime toDate, string userId, int orgId, CancellationToken ct)
+        // Only the user's own timesheets. Other users' timesheets in the org are not listed.
+        public async Task<List<Timesheet>> GetTimesheetsForOrgAndUser(int activeOrgId, string userId, DateTime fromDate, DateTime toDate, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             try
             {
-                var parameters = new { AppUserId = userId, OrgId = orgId, FromDate = fromDate, ToDate = toDate };
+                var tran = tx ?? Transaction;
+
+                var parameters = new { OrgId = activeOrgId, AppUserId = userId, FromDate = fromDate, ToDate = toDate };
                 var sql = @"SELECT
                         timesheets.*
                         ,aspnetusers.*
@@ -29,18 +31,17 @@ namespace VontaGenta.Data
                         INNER JOIN aspnetusers ON aspnetusers.id = timesheets.appuserid
                         INNER JOIN projects ON projects.id = timesheets.projectid
                         INNER JOIN clients ON clients.id = projects.clientid
-                        INNER JOIN orgs ON orgs.id = clients.orgid
-                        INNER JOIN userorgs ON userorgs.orgid = clients.orgid
+                        INNER JOIN orgs ON orgs.id = timesheets.orgid
                         WHERE
-                            timesheets.appuserid = @AppUserId
-                            AND orgs.id = @OrgId
-                            AND userorgs.appuserid = @AppUserId
+                            timesheets.orgid = @OrgId
+                            AND timesheets.appuserid = @AppUserId
                             AND (datetimestart <= @ToDate AND COALESCE(datetimeend, TIMESTAMP '2050-12-31') >= @FromDate);";
 
                 var command = new CommandDefinition(
                     sql,
                     parameters,
-                    cancellationToken: ct
+                    cancellationToken: ct,
+                    transaction: tran
                 );
 
                 return (await Connection.QueryAsync<Timesheet, AppUser, Project, Client, Org, Timesheet>(command, (timesheet, appUser, project, client, org) =>
@@ -55,21 +56,20 @@ namespace VontaGenta.Data
             catch (Exception ex)
             {
                 Logger.LogError("Error: {Exception}", ex);
-                return [];
+                throw;
             }
         }
 
         // Only returns an un-ended timesheet on the date specified if any timesheet can be found. Does not look back further than the specified date.
-        public async Task<Timesheet?> GetClosestOpenPreviousTimesheet(DateTime utcDateTime, string userId, CancellationToken ct)
+        // RLS limits it to the active org.
+        public async Task<Timesheet?> GetClosestOpenPreviousTimesheet(DateTime utcDateTime, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
-            //return _context.Timesheets.Where(t => t.OwnerId.Equals(userId) &&
-            // t.DateTimeStart >= utcDateTime.Date && t.DateTimeStart <= utcDateTime &&
-            //  !t.DateTimeEnd.HasValue).OrderByDescending(t => t.DateTimeStart).FirstOrDefault();
-
             // start date time >= date with 0:0:0 time and less than equal to the given date time.
             var utcDateMidnight = new DateTime(utcDateTime.Year, utcDateTime.Month, utcDateTime.Day);
             try
             {
+                var tran = tx ?? Transaction;
+
                 var parameters = new { AppUserId = userId, UtcDateTime = utcDateTime, UtcDateMidnight = utcDateMidnight };
                 var sql = @"SELECT
                             timesheets.*
@@ -84,7 +84,8 @@ namespace VontaGenta.Data
                 var command = new CommandDefinition(
                     sql,
                     parameters,
-                    cancellationToken: ct
+                    cancellationToken: ct,
+                    transaction: tran
                 );
 
                 return (await Connection.QueryAsync<Timesheet>(command)).FirstOrDefault();
@@ -92,15 +93,16 @@ namespace VontaGenta.Data
             catch (Exception ex)
             {
                 Logger.LogError("Error: {Exception}", ex);
-                return null;
+                throw;
             }
         }
 
-        // TODO check creator and org membership
-        public async Task<Timesheet?> GetTimesheetById(int id, CancellationToken ct)
+        public async Task<Timesheet?> GetTimesheet(int id, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             try
             {
+                var tran = tx ?? Transaction;
+
                 var parameters = new { Id = id };
                 var sql = @"SELECT
                         timesheets.*
@@ -111,7 +113,8 @@ namespace VontaGenta.Data
                 var command = new CommandDefinition(
                     sql,
                     parameters,
-                    cancellationToken: ct
+                    cancellationToken: ct,
+                    transaction: tran
                 );
 
                 return (await Connection.QueryAsync<Timesheet>(command)).FirstOrDefault();
@@ -119,14 +122,16 @@ namespace VontaGenta.Data
             catch (Exception ex)
             {
                 Logger.LogError("Error: {Exception}", ex);
-                return null;
+                throw;
             }
         }
 
-        public async Task<Timesheet?> GetTimesheetAndRelatedFields(int id, CancellationToken ct)
+        public async Task<Timesheet?> GetTimesheetAndRelatedFields(int id, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             try
             {
+                var tran = tx ?? Transaction;
+
                 var parameters = new { Id = id };
                 var sql = @"SELECT
                         timesheets.*
@@ -138,14 +143,15 @@ namespace VontaGenta.Data
                         INNER JOIN aspnetusers ON aspnetusers.id = timesheets.appuserid
                         INNER JOIN projects ON projects.id = timesheets.projectid
                         INNER JOIN clients ON clients.id = projects.clientid
-                        INNER JOIN orgs ON orgs.id = clients.orgid
+                        INNER JOIN orgs ON orgs.id = timesheets.orgid
                         WHERE
                             timesheets.id = @Id;";
 
                 var command = new CommandDefinition(
                     sql,
                     parameters,
-                    cancellationToken: ct
+                    cancellationToken: ct,
+                    transaction: tran
                 );
 
                 return (await Connection.QueryAsync<Timesheet, AppUser, Project, Client, Org, Timesheet>(command, (timesheet, appUser, project, client, org) =>
@@ -160,10 +166,11 @@ namespace VontaGenta.Data
             catch (Exception ex)
             {
                 Logger.LogError("Error: {Exception}", ex);
-                return null;
+                throw;
             }
         }
 
+        // Returns the new ID, or 0 if the project isn't in the active org.
         public async Task<int> SaveTimesheet(Timesheet timesheet, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             if (timesheet == null)
@@ -171,42 +178,34 @@ namespace VontaGenta.Data
                 return 0;
             }
 
-            try
-            {
-                var tran = tx ?? Transaction;
+            var tran = tx ?? Transaction;
 
-                var parameters = new { timesheet.Name, timesheet.Description, timesheet.DateTimeStart, timesheet.DateTimeEnd, timesheet.AppUserID, timesheet.ProjectID };
-                var sql = @"INSERT INTO timesheets (name, description, datetimestart, datetimeend, appuserid, projectid)
-                            SELECT @Name, @Description, @DateTimeStart, @DateTimeEnd, @AppUserID, @ProjectID;";
+            var parameters = new { timesheet.Name, timesheet.Description, timesheet.DateTimeStart, timesheet.DateTimeEnd, timesheet.AppUserID, timesheet.ProjectID, timesheet.OrgID };
+            // Selecting from projects applies its RLS policy, so a project outside the
+            // active org is not visible and no row is inserted.
+            var sql = @"INSERT INTO timesheets (name, description, datetimestart, datetimeend, appuserid, projectid, orgid)
+                        SELECT @Name, @Description, @DateTimeStart, @DateTimeEnd, @AppUserID, @ProjectID, @OrgID
+                        FROM projects
+                        WHERE projects.id = @ProjectID
+                        RETURNING id;";
 
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct,
-                    transaction: tran
-                );
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct,
+                transaction: tran
+            );
 
-                return await Connection.ExecuteAsync(command);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return 0;
-            }
+            return await Connection.QuerySingleOrDefaultAsync<int>(command);
         }
 
-        public async Task<int> DeleteTimesheet(Timesheet timesheet, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> DeleteTimesheet(int id, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
-            if (timesheet == null)
-            {
-                return 0;
-            }
-
             try
             {
                 var tran = tx ?? Transaction;
 
-                var parameters = new { Id = timesheet.ID };
+                var parameters = new { Id = id };
                 var sql = @"DELETE FROM timesheets WHERE timesheets.id = @Id;";
 
                 var command = new CommandDefinition(
@@ -236,6 +235,8 @@ namespace VontaGenta.Data
             {
                 var tran = tx ?? Transaction;
 
+                // AppUser and org are not modifiable. The composite FK rejects a project
+                // from another org.
                 var parameters = new { timesheet.ID, timesheet.Name, timesheet.Description, timesheet.DateTimeStart, timesheet.DateTimeEnd, timesheet.ProjectID };
                 var sql = @"UPDATE timesheets
                             SET name = @Name, description = @Description, datetimestart = @DateTimeStart, datetimeend = @DateTimeEnd, projectid = @ProjectID
@@ -256,102 +257,5 @@ namespace VontaGenta.Data
                 return 0;
             }
         }
-
-        #region Permissions
-
-        // Allow getting timesheet if user is an org member
-        public async Task<bool> AllowGetTimesheetIfOrgMember(int timesheetId, string userId, CancellationToken ct)
-        {
-            try
-            {
-                var parameters = new { TimesheetId = timesheetId, AppUserId = userId };
-                var sql = @"SELECT
-                            true
-                            FROM timesheets
-                            INNER JOIN projects ON projects.id = timesheets.projectid
-                            INNER JOIN clients ON clients.id = projects.clientid
-                            INNER JOIN orgs ON orgs.id = clients.orgid
-                            INNER JOIN userorgs ON userorgs.orgid = clients.orgid
-                            WHERE timesheets.id = @TimesheetId
-                                AND userorgs.appuserid = @AppUserId;";
-
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct
-                );
-
-                return (await Connection.QueryAsync<bool>(command)).FirstOrDefault();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return false;
-            }
-        }
-
-        // Allow create timesheet if user is an org member.
-        public async Task<bool> AllowCreateTimesheet(int projectId, string userId, CancellationToken ct)
-        {
-            try
-            {
-                var parameters = new { ProjectId = projectId, AppUserId = userId };
-                var sql = @"SELECT
-                            true
-                            FROM projects
-                            INNER JOIN clients ON clients.id = projects.clientid
-                            INNER JOIN orgs ON orgs.id = clients.orgid
-                            INNER JOIN userorgs ON userorgs.orgid = clients.orgid
-                            WHERE projects.id = @ProjectId
-                                AND userorgs.appuserid = @AppUserId;";
-
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct
-                );
-
-                return (await Connection.QueryAsync<bool>(command)).FirstOrDefault();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return false;
-            }
-        }
-
-        // Allow update timesheet if user is an org member and is timesheet creator.
-        public async Task<bool> AllowUpdateTimesheet(int timesheetId, string userId, CancellationToken ct)
-        {
-            try
-            {
-                var parameters = new { TimesheetId = timesheetId, AppUserId = userId };
-                var sql = @"SELECT
-                            true
-                            FROM timesheets
-                            INNER JOIN projects ON projects.id = timesheets.projectid
-                            INNER JOIN clients ON clients.id = projects.clientid
-                            INNER JOIN orgs ON orgs.id = clients.orgid
-                            INNER JOIN userorgs ON userorgs.orgid = clients.orgid
-                            WHERE timesheets.id = @TimesheetId
-                                AND timesheets.appuserid = @AppUserId
-                                AND userorgs.appuserid = @AppUserId;";
-
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct
-                );
-
-                return (await Connection.QueryAsync<bool>(command)).FirstOrDefault();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return false;
-            }
-        }
-
-        #endregion
     }
 }
