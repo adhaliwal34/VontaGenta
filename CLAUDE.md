@@ -34,7 +34,7 @@ Layering: `Controllers` → `Services` → `Data` (repos) → PostgreSQL. Each f
 - `Helpers/DapperHelper.cs` builds bulk-insert SQL.
 - `Program.cs` sets `Npgsql.EnableLegacyTimestampBehavior`. Keep it when touching date/time code.
 
-### Authorization: row level security on the active org
+### Authorisation: row level security on the active org
 - The app connects as `vonta_genta_app_user`, which doesn't own the tables, so Postgres row level security (RLS) applies. Every feature table (`clients`, `projects`, `costcategories`, `costentries`, `revenues`, `timesheets`) has an `orgid` column and an `org_member` policy that only matches rows whose `orgid` equals the `app.orgid` setting. `orgs`, `userorgs` and `orginvites` have no RLS. They hold memberships and are used to work out the active org.
 - `BaseController.GetActiveOrgSetName` resolves the user's active org. Controllers pass its ID to every service method, and the service does its work inside `_unitOfWork.BeginTransactionAsync(activeOrgId, …)` or `ExecuteInTransactionAsync(activeOrgId, …)`, which set `app.orgid` for that transaction only. Outside such a transaction a feature table returns no rows.
 - Repo SQL doesn't join `userorgs` to check membership, because RLS does the org filtering. A row in another org is simply missing, and services report it as "Error: Not found".
