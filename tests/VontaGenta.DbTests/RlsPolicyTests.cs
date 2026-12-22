@@ -214,6 +214,33 @@ namespace VontaGenta.DbTests
             Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, error.SqlState);
         }
 
+        [Fact]
+        public async Task TimesheetCantUseAnotherOrgsProject()
+        {
+            // The composite FK (projectid, orgid) -> projects (id, orgid), not the policy, stops this
+            await using var conn = await db.OpenAppConnectionAsync();
+            await using var tx = await BeginAsOrgAsync(conn, Data.OrgA.OrgId);
+
+            var error = await Assert.ThrowsAsync<PostgresException>(() =>
+                conn.ExecuteAsync(RlsTables.InsertSql["timesheets"],
+                    InsertParams(Data.OrgA) with { ProjectId = Data.OrgB.ProjectId }, tx));
+
+            Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, error.SqlState);
+        }
+
+        [Fact]
+        public async Task TimesheetCantMoveToAnotherOrgsProject()
+        {
+            await using var conn = await db.OpenAppConnectionAsync();
+            await using var tx = await BeginAsOrgAsync(conn, Data.OrgA.OrgId);
+
+            var error = await Assert.ThrowsAsync<PostgresException>(() =>
+                conn.ExecuteAsync("UPDATE timesheets SET projectid = @ProjectId WHERE id = @Id",
+                    new { Data.OrgB.ProjectId, Id = Data.OrgA.TimesheetId }, tx));
+
+            Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, error.SqlState);
+        }
+
         private static InsertParameters InsertParams(OrgRows org) =>
             new(org.OrgId, org.UserId, org.ClientId, org.ProjectId, org.CostCategoryId);
 

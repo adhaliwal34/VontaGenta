@@ -186,10 +186,17 @@ def insert_test_data(db, app_dll, user, admin):
                    VALUES (%s, %s, %s, %s, %s, %s)""",
                 ("test", today_date, "10.00", user_id, project_id, currency_id))
 
-        timesheet_id = insert_returning_id(cursor,
-            """INSERT INTO timesheets (name, description, datetimestart, datetimeend, appuserid, projectid)
-               VALUES (%s, %s, %s, %s, %s, %s)""",
-            ("Test timesheet", "test", now, future_time, user_id, project_id))
+        # timesheets.orgid only exists in schemas with row level security on timesheets
+        if has_column(cursor, "timesheets", "orgid"):
+            timesheet_id = insert_returning_id(cursor,
+                """INSERT INTO timesheets (name, description, datetimestart, datetimeend, appuserid, projectid, orgid)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                ("Test timesheet", "test", now, future_time, user_id, project_id, org_id))
+        else:
+            timesheet_id = insert_returning_id(cursor,
+                """INSERT INTO timesheets (name, description, datetimestart, datetimeend, appuserid, projectid)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                ("Test timesheet", "test", now, future_time, user_id, project_id))
 
     data = SeededData(
         user_id=user_id,

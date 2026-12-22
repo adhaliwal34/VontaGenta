@@ -17,6 +17,7 @@ namespace VontaGenta.Entities
         public string AppUserID { get; set; }
         [JsonIgnore]
         public virtual AppUser User { get; set; }
+        public int OrgID { get; set; }
 
         public TimeSpan? GetDuration()
         {

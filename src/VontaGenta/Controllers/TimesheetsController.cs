@@ -54,7 +54,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _timesheetsService.GetTimesheets(vm.FilterByDate, user.TimeZone.ZoneId, user.Id, activeOrg.ID, ct);
+            var dto = await _timesheetsService.GetTimesheets(activeOrg.ID, vm.FilterByDate, user.TimeZone.ZoneId, user.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -165,7 +165,7 @@ namespace VontaGenta.Controllers
                 var timesheet = new Timesheet();
                 vm.MapTo(timesheet);
 
-                var dto = await _timesheetsService.SaveTimesheet(timesheet, user.Id, user.TimeZone.ZoneId, ct);
+                var dto = await _timesheetsService.SaveTimesheet(activeOrg.ID, timesheet, user.Id, user.TimeZone.ZoneId, ct);
 
                 if (!dto.IsSuccess)
                 {
@@ -221,7 +221,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _timesheetsService.GetTimesheetAndRelatedFieldsById(id, user.Id, user.TimeZone.ZoneId, ct);
+            var dto = await _timesheetsService.GetTimesheetAndRelatedFieldsById(activeOrg.ID, id, user.TimeZone.ZoneId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -250,7 +250,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _timesheetsService.GetTimesheetAndRelatedFieldsById(id, user.Id, user.TimeZone.ZoneId, ct);
+            var dto = await _timesheetsService.GetTimesheetAndRelatedFieldsById(activeOrg.ID, id, user.TimeZone.ZoneId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -301,9 +301,6 @@ namespace VontaGenta.Controllers
 
             if (ModelState.IsValid)
             {
-
-                var getTimesheetDto = await _timesheetsService.GetTimesheetById(id, user.Id, ct);
-
                 var updatedTimesheet = new Timesheet { ID = id };
 
                 vm.MapTo(updatedTimesheet);
@@ -311,7 +308,7 @@ namespace VontaGenta.Controllers
                 // Since updated Timesheet comes from a view model it doesn't have all the required fields.
                 updatedTimesheet.AppUserID = user.Id;
 
-                var dto = await _timesheetsService.UpdateTimesheet(updatedTimesheet, user.Id, user.TimeZone.ZoneId, ct);
+                var dto = await _timesheetsService.UpdateTimesheet(activeOrg.ID, updatedTimesheet, user.Id, user.TimeZone.ZoneId, ct);
 
                 if (!dto.IsSuccess)
                 {
@@ -340,7 +337,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _timesheetsService.GetTimesheetAndRelatedFieldsById(id, user.Id, user.TimeZone.ZoneId, ct);
+            var dto = await _timesheetsService.GetTimesheetAndRelatedFieldsById(activeOrg.ID, id, user.TimeZone.ZoneId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -371,7 +368,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _timesheetsService.DeleteTimesheet(id, user.Id, ct);
+            var dto = await _timesheetsService.DeleteTimesheet(activeOrg.ID, id, user.Id, ct);
 
             if (!dto.IsSuccess)
             {
