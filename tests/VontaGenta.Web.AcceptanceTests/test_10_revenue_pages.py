@@ -1,7 +1,164 @@
+"""Revenue pages, including row level security and the creator-only rule.
+
+The first tests use the seeded revenue in the normal user's active org. The row
+level security tests use extra records created by the rls_revenues fixture:
+
+- a second org the user is a member of but hasn't made active, with its own
+  client, project and revenue. Revenues are scoped to the active org, so the
+  user must not see or change this revenue, and can't point one of their own
+  revenues at that org's project.
+- a revenue in the user's active org created by the admin. Revenues are only
+  visible to their creator, so the user must not see or change it either.
+"""
+
+from dataclasses import dataclass
+from datetime import date, timedelta
+from urllib.parse import urlsplit
+
 import pytest
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
+
+from app_under_test import admin_connect
+from db_data_management import create_org_membership, insert_returning_id
+
+OTHER_ORG_REVENUE_DESCRIPTION = "Other org revenue"
+ADMIN_REVENUE_DESCRIPTION = "Admin's revenue"
+
+
+@dataclass(frozen=True)
+class RlsRevenues:
+    other_org_project_id: int
+    other_org_revenue_id: int
+    admin_revenue_id: int
+
+
+@pytest.fixture(scope="module")
+def rls_revenues(test_db, seeded_data):
+    """Creates the extra org and revenues for this module, and removes them afterwards."""
+    today_date = date.today()
+    future_date = today_date + timedelta(days=30)
+
+    # The superuser bypasses row level security, so no org context is needed
+    with admin_connect(test_db.name) as conn, conn.transaction(), conn.cursor() as cursor:
+        cursor.execute("SELECT currencyid FROM revenues WHERE id = %s", (seeded_data.revenue_id,))
+        currency_id = cursor.fetchone()[0]
+
+        other_org_id = create_org_membership(cursor, seeded_data.user_id, "Second revenue test org", is_active=False)
+        other_client_id = insert_returning_id(cursor,
+            "INSERT INTO clients (name, description, appuserid, orgid) VALUES (%s, %s, %s, %s)",
+            ("Other org client", "test", seeded_data.user_id, other_org_id))
+        other_org_project_id = insert_returning_id(cursor,
+            """INSERT INTO projects (name, description, startdate, enddate, appuserid, clientid, orgid)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+            ("Other org project", "test", today_date, future_date, seeded_data.user_id, other_client_id, other_org_id))
+        other_org_revenue_id = insert_returning_id(cursor,
+            """INSERT INTO revenues (description, entrydate, amount, appuserid, projectid, currencyid, orgid)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+            (OTHER_ORG_REVENUE_DESCRIPTION, today_date, "10.00", seeded_data.user_id, other_org_project_id,
+             currency_id, other_org_id))
+
+        admin_revenue_id = insert_returning_id(cursor,
+            """INSERT INTO revenues (description, entrydate, amount, appuserid, projectid, currencyid, orgid)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+            (ADMIN_REVENUE_DESCRIPTION, today_date, "10.00", seeded_data.admin_id, seeded_data.project_id,
+             currency_id, seeded_data.org_id))
+
+    yield RlsRevenues(
+        other_org_project_id=other_org_project_id,
+        other_org_revenue_id=other_org_revenue_id,
+        admin_revenue_id=admin_revenue_id,
+    )
+
+    with admin_connect(test_db.name) as conn, conn.transaction(), conn.cursor() as cursor:
+        cursor.execute("DELETE FROM revenues WHERE id = ANY(%s)", ([other_org_revenue_id, admin_revenue_id],))
+        cursor.execute("DELETE FROM projects WHERE id = %s", (other_org_project_id,))
+        cursor.execute("DELETE FROM clients WHERE id = %s", (other_client_id,))
+        cursor.execute("DELETE FROM userorgs WHERE orgid = %s", (other_org_id,))
+        cursor.execute("DELETE FROM orgs WHERE id = %s", (other_org_id,))
+
+
+def get_revenue(test_db, revenue_id):
+    """The revenue's (description, projectid) straight from the database, or None if it doesn't exist."""
+    with admin_connect(test_db.name) as conn:
+        return conn.execute(
+            "SELECT description, projectid FROM revenues WHERE id = %s", (revenue_id,)
+        ).fetchone()
+
+
+def get_revenue_description(test_db, revenue_id):
+    row = get_revenue(test_db, revenue_id)
+    return row[0] if row else None
+
+
+def count_revenues_described(test_db, description):
+    with admin_connect(test_db.name) as conn:
+        return conn.execute("SELECT count(*) FROM revenues WHERE description = %s", (description,)).fetchone()[0]
+
+
+def wait_for_message(driver, text):
+    WebDriverWait(driver, timeout=10).until(
+        EC.visibility_of_element_located((By.XPATH, f"//div[contains(., \"{text}\")]"))
+    )
+
+
+def open_list_page(driver, app_url):
+    """Today's revenues, which hold every revenue these tests create."""
+    driver.get(f"{app_url}/Revenues")
+    WebDriverWait(driver, timeout=10).until(
+        EC.element_to_be_clickable((By.XPATH, "//a[starts-with(@href, '/Revenues/Create')]"))
+    )
+
+
+def list_page_cells(driver):
+    """The text of every cell in the revenues list."""
+    return [cell.text for cell in driver.find_elements(By.XPATH, "//table//td")]
+
+
+# Runs in the page. fetch follows the redirect, so the result's url is where it
+# ended up and its text is that page, with any status or error message.
+POST_SCRIPT = """
+const [path, fields, done] = arguments;
+const tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
+if (!tokenInput) {
+    done({error: 'No antiforgery token on ' + location.pathname});
+    return;
+}
+fetch(path, {
+    method: 'POST',
+    credentials: 'same-origin',
+    body: new URLSearchParams({...fields, __RequestVerificationToken: tokenInput.value}),
+})
+    .then(async response => done({status: response.status, url: response.url, text: await response.text()}))
+    .catch(error => done({error: String(error)}));
+"""
+
+
+def post_from_browser(driver, app_url, path, fields):
+    """POSTs a form to the app from the logged-in browser and returns where it ended up."""
+    # Any page that renders the layout has a token in its logout form
+    driver.get(f"{app_url}/Revenues")
+    driver.set_script_timeout(30)
+    result = driver.execute_async_script(POST_SCRIPT, path, fields)
+    assert "error" not in result, result["error"]
+    return result
+
+
+def valid_form_fields(test_db, seeded_data, description, project_id=None):
+    """Form fields that pass model validation, so the POST reaches the service."""
+    with admin_connect(test_db.name) as conn:
+        currency_id = conn.execute(
+            "SELECT currencyid FROM revenues WHERE id = %s", (seeded_data.revenue_id,)
+        ).fetchone()[0]
+    return {
+        "EntryDate": date.today().isoformat(),
+        "Description": description,
+        "ProjectID": str(project_id or seeded_data.project_id),
+        "CurrencyID": str(currency_id),
+        "Amount": "10.00",
+    }
+
 
 # Start from home page and click on revenues link
 @pytest.mark.requiresDb
@@ -162,6 +319,109 @@ def test_edit_revenue_from_list_page_logged_in_user(user_driver, app_url, seeded
     assert "/Revenues" in user_driver.current_url
 
 @pytest.mark.requiresDb
+def test_create_revenue_is_saved_in_active_org(user_driver, app_url, seeded_data, test_db):
+    with admin_connect(test_db.name) as conn:
+        row = conn.execute(
+            "SELECT orgid, appuserid FROM revenues WHERE description = %s", ("pytest revenue",)
+        ).fetchone()
+    assert row == (seeded_data.org_id, seeded_data.user_id)
+
+
+# --- Row level security: a revenue in another of the user's orgs ---
+
+@pytest.mark.requiresDb
+def test_revenue_list_hides_revenues_from_other_orgs(user_driver, app_url, rls_revenues):
+    open_list_page(user_driver, app_url)
+
+    assert OTHER_ORG_REVENUE_DESCRIPTION not in list_page_cells(user_driver)
+    assert f"/Revenues/Details/{rls_revenues.other_org_revenue_id}" not in user_driver.page_source
+
+@pytest.mark.requiresDb
+@pytest.mark.parametrize("action", ["Details", "Edit", "Delete"])
+def test_revenue_page_for_other_org_shows_not_found(user_driver, app_url, rls_revenues, action):
+    user_driver.get(f"{app_url}/Revenues/{action}/{rls_revenues.other_org_revenue_id}")
+
+    wait_for_message(user_driver, "Not found")
+
+    assert urlsplit(user_driver.current_url).path == "/Revenues"
+    assert OTHER_ORG_REVENUE_DESCRIPTION not in user_driver.page_source
+
+@pytest.mark.requiresDb
+def test_edit_post_for_other_org_revenue_is_rejected(user_driver, app_url, seeded_data, test_db, rls_revenues):
+    revenue_id = rls_revenues.other_org_revenue_id
+    fields = valid_form_fields(test_db, seeded_data, "pytest hijacked revenue")
+    result = post_from_browser(user_driver, app_url, f"/Revenues/Edit/{revenue_id}", fields)
+
+    assert "Not found" in result["text"]
+    assert get_revenue_description(test_db, revenue_id) == OTHER_ORG_REVENUE_DESCRIPTION
+
+@pytest.mark.requiresDb
+def test_delete_post_for_other_org_revenue_is_rejected(user_driver, app_url, test_db, rls_revenues):
+    revenue_id = rls_revenues.other_org_revenue_id
+    result = post_from_browser(user_driver, app_url, f"/Revenues/Delete/{revenue_id}", {})
+
+    assert urlsplit(result["url"]).path == "/Revenues", result["url"]
+    assert "Not found" in result["text"]
+    assert get_revenue_description(test_db, revenue_id) == OTHER_ORG_REVENUE_DESCRIPTION
+
+@pytest.mark.requiresDb
+def test_create_post_with_other_org_project_is_rejected(user_driver, app_url, seeded_data, test_db, rls_revenues):
+    description = "pytest revenue with other org project"
+    fields = valid_form_fields(test_db, seeded_data, description, project_id=rls_revenues.other_org_project_id)
+    result = post_from_browser(user_driver, app_url, "/Revenues/Create", fields)
+
+    assert "Save failed" in result["text"]
+    assert count_revenues_described(test_db, description) == 0
+
+@pytest.mark.requiresDb
+def test_edit_post_moving_revenue_to_other_org_project_is_rejected(user_driver, app_url, seeded_data, test_db,
+                                                                    rls_revenues):
+    revenue_id = seeded_data.revenue_id
+    before = get_revenue(test_db, revenue_id)
+    fields = valid_form_fields(test_db, seeded_data, "pytest revenue moved to other org project",
+                               project_id=rls_revenues.other_org_project_id)
+    result = post_from_browser(user_driver, app_url, f"/Revenues/Edit/{revenue_id}", fields)
+
+    assert "Update failed" in result["text"]
+    assert get_revenue(test_db, revenue_id) == before
+
+
+# --- Creator-only rule: a revenue in the active org created by someone else ---
+
+@pytest.mark.requiresDb
+def test_revenue_by_another_user_in_active_org_is_not_listed(user_driver, app_url, rls_revenues):
+    open_list_page(user_driver, app_url)
+
+    assert ADMIN_REVENUE_DESCRIPTION not in list_page_cells(user_driver)
+
+@pytest.mark.requiresDb
+@pytest.mark.parametrize("action", ["Details", "Edit", "Delete"])
+def test_revenue_page_by_another_user_shows_not_found(user_driver, app_url, rls_revenues, action):
+    user_driver.get(f"{app_url}/Revenues/{action}/{rls_revenues.admin_revenue_id}")
+
+    wait_for_message(user_driver, "Not found")
+
+    assert urlsplit(user_driver.current_url).path == "/Revenues"
+
+@pytest.mark.requiresDb
+def test_edit_post_for_revenue_by_another_user_is_rejected(user_driver, app_url, seeded_data, test_db, rls_revenues):
+    revenue_id = rls_revenues.admin_revenue_id
+    fields = valid_form_fields(test_db, seeded_data, "pytest not allowed")
+    result = post_from_browser(user_driver, app_url, f"/Revenues/Edit/{revenue_id}", fields)
+
+    assert "Not found" in result["text"]
+    assert get_revenue_description(test_db, revenue_id) == ADMIN_REVENUE_DESCRIPTION
+
+@pytest.mark.requiresDb
+def test_delete_post_for_revenue_by_another_user_is_rejected(user_driver, app_url, test_db, rls_revenues):
+    revenue_id = rls_revenues.admin_revenue_id
+    result = post_from_browser(user_driver, app_url, f"/Revenues/Delete/{revenue_id}", {})
+
+    assert "Not found" in result["text"]
+    assert get_revenue_description(test_db, revenue_id) == ADMIN_REVENUE_DESCRIPTION
+
+
+@pytest.mark.requiresDb
 def test_delete_revenue_from_list_page_logged_in_user(user_driver, app_url, seeded_data):
     url = f"{app_url}/Revenues"
     # Get url
@@ -193,4 +453,4 @@ def test_delete_revenue_from_list_page_logged_in_user(user_driver, app_url, seed
 
     assert "/Revenues" in user_driver.current_url
 
-# cSpell:ignore parametrize getfixturevalue geckodriver usefixtures autouse
+# cSpell:ignore parametrize getfixturevalue geckodriver usefixtures autouse orgid appuserid userorgs clientid startdate enddate entrydate currencyid projectid urlsplit pytest
