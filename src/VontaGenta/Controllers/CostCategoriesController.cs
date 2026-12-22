@@ -37,7 +37,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costCategoriesService.GetCategoriesForMemberOrg(user.Id, activeOrg.ID, ct);
+            var dto = await _costCategoriesService.GetCategoriesForOrg(activeOrg.ID, ct);
 
             if (!dto.IsSuccess)
             {
@@ -83,7 +83,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costCategoriesService.GetCategory(id.Value, user.Id, ct);
+            var dto = await _costCategoriesService.GetCategory(activeOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -141,7 +141,7 @@ namespace VontaGenta.Controllers
             category.AppUserID = user.Id;
             category.OrgID = activeOrg.ID;
 
-            var dto = await _costCategoriesService.SaveCategory(category, user.Id, ct);
+            var dto = await _costCategoriesService.SaveCategory(activeOrg.ID, category, user.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -168,7 +168,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costCategoriesService.GetCategory(id.Value, user.Id, ct);
+            var dto = await _costCategoriesService.GetCategory(activeOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -208,7 +208,7 @@ namespace VontaGenta.Controllers
 
             editedCategory.AppUserID = user.Id;
 
-            var dto = await _costCategoriesService.UpdateCategory(editedCategory, user.Id, ct);
+            var dto = await _costCategoriesService.UpdateCategory(activeOrg.ID, editedCategory, ct);
 
             if (!dto.IsSuccess)
             {
@@ -235,7 +235,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costCategoriesService.GetCategory(id.Value, user.Id, ct);
+            var dto = await _costCategoriesService.GetCategory(activeOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -269,7 +269,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction("Index", "Orgs", new { error = 1 });
             }
 
-            var dto = await _costCategoriesService.DeleteCategory(id.Value, user.Id, ct);
+            var dto = await _costCategoriesService.DeleteCategory(activeOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {

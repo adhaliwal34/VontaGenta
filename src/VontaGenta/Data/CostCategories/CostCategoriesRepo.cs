@@ -13,11 +13,13 @@ namespace VontaGenta.Data
             Logger.LogInformation("CostCategoriesRepo instantiated");
         }
 
-        public async Task<List<Category>> GetCategoriesForMemberOrg(string userId, int orgId, CancellationToken ct)
+        public async Task<List<Category>> GetCategoriesForOrg(int activeOrgId, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             try
             {
-                var parameters = new { AppUserId = userId, OrgId = orgId };
+                var tran = tx ?? Transaction;
+
+                var parameters = new { OrgId = activeOrgId };
                 var sql = @"SELECT
                         costcategories.*
                         ,orgs.*
@@ -25,17 +27,15 @@ namespace VontaGenta.Data
                         FROM costcategories
                         INNER JOIN orgs ON orgs.id = costcategories.orgid
                         INNER JOIN aspnetusers ON aspnetusers.id = costcategories.appuserid
-                        INNER JOIN userorgs ON userorgs.orgid = costcategories.orgid
-                        WHERE userorgs.appuserid = @AppUserId
-                            AND orgs.id = @OrgId
+                        WHERE costcategories.orgid = @OrgId
                         ORDER BY costcategories.name;";
 
-
                 var command = new CommandDefinition(
-                                    sql,
-                                    parameters,
-                                    cancellationToken: ct
-                                );
+                    sql,
+                    parameters,
+                    cancellationToken: ct,
+                    transaction: tran
+                );
 
                 return (await Connection.QueryAsync<Category, Org, AppUser, Category>(command, (category, org, appUser) =>
                 {
@@ -47,14 +47,16 @@ namespace VontaGenta.Data
             catch (Exception ex)
             {
                 Logger.LogError("Error: {Exception}", ex);
-                return new List<Category>();
+                throw;
             }
         }
 
-        public async Task<Category?> GetCategory(int categoryId, CancellationToken ct)
+        public async Task<Category?> GetCategory(int categoryId, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             try
             {
+                var tran = tx ?? Transaction;
+
                 var parameters = new { Id = categoryId };
                 var sql = @"SELECT
                             costcategories.*
@@ -66,10 +68,11 @@ namespace VontaGenta.Data
                             WHERE costcategories.id = @Id;";
 
                 var command = new CommandDefinition(
-                                    sql,
-                                    parameters,
-                                    cancellationToken: ct
-                                );
+                    sql,
+                    parameters,
+                    cancellationToken: ct,
+                    transaction: tran
+                );
 
                 return (await Connection.QueryAsync<Category, Org, AppUser, Category>(command, (category, org, appUser) =>
                 {
@@ -81,7 +84,7 @@ namespace VontaGenta.Data
             catch (Exception ex)
             {
                 Logger.LogError("Error: {Exception}", ex);
-                return null;
+                throw;
             }
         }
 
@@ -182,6 +185,8 @@ namespace VontaGenta.Data
 
         #region Permissions
 
+        // Allow getting a cost category if the user is an org member.
+        // Only CostEntriesService still uses this. Remove it when cost entries move to RLS.
         public async Task<bool> AllowGetCostCategory(int categoryId, string userId, CancellationToken ct)
         {
             try
@@ -193,32 +198,6 @@ namespace VontaGenta.Data
                             INNER JOIN userorgs ON userorgs.orgid = costcategories.orgid
                             WHERE userorgs.appuserid = @AppUserId
                                 AND costcategories.id = @CategoryId;";
-
-                var command = new CommandDefinition(
-                                    sql,
-                                    parameters,
-                                    cancellationToken: ct
-                                );
-
-                return (await Connection.QueryAsync<bool>(command)).FirstOrDefault();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return false;
-            }
-        }
-
-        public async Task<bool> AllowCreateCostCategory(Category category, string userId, CancellationToken ct)
-        {
-            try
-            {
-                var parameters = new { OrgId = category.OrgID, AppUserId = userId };
-                var sql = @"SELECT
-                            true
-                            FROM userorgs
-                            WHERE userorgs.appuserid = @AppUserId
-                                AND userorgs.orgid = @OrgId;";
 
                 var command = new CommandDefinition(
                                     sql,
