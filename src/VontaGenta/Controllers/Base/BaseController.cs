@@ -9,13 +9,38 @@ namespace VontaGenta.Controllers
 {
     public abstract class BaseController : Controller
     {
+        // Only for controllers that still call GetActiveOrgSetName. Removed once they all use [RequireActiveOrg].
+        private readonly IUserOrgsService? _userOrgsService;
 
-        private readonly IUserOrgsService _userOrgsService;
+        protected BaseController()
+        {
+        }
 
         protected BaseController(IUserOrgsService userOrgsService)
         {
             _userOrgsService = userOrgsService;
         }
+
+        /// <summary>
+        /// The logged-in user, with their time zone. Set by <see cref="Filters.RequireActiveOrgAttribute"/>.
+        /// </summary>
+        protected internal AppUser CurrentUser
+        {
+            get => field ?? throw new InvalidOperationException(NotSetByFilterMessage(nameof(CurrentUser)));
+            set => field = value;
+        }
+
+        /// <summary>
+        /// The logged-in user's active org. Set by <see cref="Filters.RequireActiveOrgAttribute"/>.
+        /// </summary>
+        protected internal Org ActiveOrg
+        {
+            get => field ?? throw new InvalidOperationException(NotSetByFilterMessage(nameof(ActiveOrg)));
+            set => field = value;
+        }
+
+        private string NotSetByFilterMessage(string propertyName) =>
+            $"{propertyName} isn't set. {GetType().Name} needs [RequireActiveOrg], and the action mustn't have [AllowNoActiveOrg].";
 
         protected void SetStatus(string message)
         {
@@ -71,7 +96,10 @@ namespace VontaGenta.Controllers
 
         protected async Task<Org?> GetActiveOrgSetName(string userId, CancellationToken ct)
         {
-            var activeOrgDto = await _userOrgsService.GetActiveOrg(userId, ct);
+            var userOrgsService = _userOrgsService
+                ?? throw new InvalidOperationException($"{GetType().Name} must pass IUserOrgsService to the BaseController constructor.");
+
+            var activeOrgDto = await userOrgsService.GetActiveOrg(userId, ct);
 
             if (activeOrgDto.IsSuccess)
             {
