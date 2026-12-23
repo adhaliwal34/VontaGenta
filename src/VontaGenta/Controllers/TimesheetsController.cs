@@ -2,8 +2,8 @@ using System.Globalization;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using VontaGenta.Data;
 using VontaGenta.Entities;
+using VontaGenta.Filters;
 using VontaGenta.Mapping;
 using VontaGenta.Models;
 using VontaGenta.Services;
@@ -11,22 +11,19 @@ using VontaGenta.Services;
 namespace VontaGenta.Controllers
 {
     [Authorize]
+    [RequireActiveOrg]
     public class TimesheetsController : BaseController
     {
-        private readonly IAppUserRepo _appUserRepo;
         private readonly ITimesheetsService _timesheetsService;
         private readonly IProjectsService _projectsService;
         private readonly IAppTimeZonesService _appTimeZonesService;
         private readonly IConfiguration _config;
 
-        public TimesheetsController(IAppUserRepo appUserRepo,
-            ITimesheetsService timesheetsService,
+        public TimesheetsController(ITimesheetsService timesheetsService,
             IProjectsService projectsService,
-            IUserOrgsService userOrgsService,
             IAppTimeZonesService appTimeZonesService,
-            IConfiguration config) : base(userOrgsService)
+            IConfiguration config)
         {
-            _appUserRepo = appUserRepo;
             _timesheetsService = timesheetsService;
             _projectsService = projectsService;
             _appTimeZonesService = appTimeZonesService;
@@ -45,16 +42,7 @@ namespace VontaGenta.Controllers
                 // Don't redirect from here. No sensible place to redirect to.
             }
 
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _timesheetsService.GetTimesheets(activeOrg.ID, vm.FilterByDate, user.TimeZone.ZoneId, user.Id, ct);
+            var dto = await _timesheetsService.GetTimesheets(ActiveOrg.ID, vm.FilterByDate, CurrentUser.TimeZone.ZoneId, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -66,7 +54,7 @@ namespace VontaGenta.Controllers
             vm.FilterByDate = dto.FromDate;
             vm.TotalTimePerProject = dto.TotalTimePerProject;
 
-            var userTzNow = _appTimeZonesService.ConvertFromUtcToTimeZone(user.TimeZone.ZoneId, DateTime.UtcNow);
+            var userTzNow = _appTimeZonesService.ConvertFromUtcToTimeZone(CurrentUser.TimeZone.ZoneId, DateTime.UtcNow);
             vm.Today = userTzNow;
 
             vm.SystemVersion = GetSystemVersion(_config);
@@ -92,15 +80,6 @@ namespace VontaGenta.Controllers
         public async Task<IActionResult> Create(DateTime? filterByDate, CancellationToken ct)
         {
 
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
             var utcNow = DateTime.UtcNow;
 
             // Always use the UTC now time to populate the start time.
@@ -117,7 +96,7 @@ namespace VontaGenta.Controllers
                 filterByDate = utcNow;
             }
 
-            var dto = _timesheetsService.GetNewTimesheet(user.Id, user.TimeZone.ZoneId, vm.DateStart);
+            var dto = _timesheetsService.GetNewTimesheet(CurrentUser.Id, CurrentUser.TimeZone.ZoneId, vm.DateStart);
 
             if (!dto.IsSuccess)
             {
@@ -127,7 +106,7 @@ namespace VontaGenta.Controllers
 
             dto.Timesheet.MapTo(vm);
 
-            var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+            var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
 
             if (!string.IsNullOrEmpty(errors))
             {
@@ -143,16 +122,7 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(TimesheetFormViewModel vm, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+            var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
 
             if (!string.IsNullOrEmpty(errors))
             {
@@ -165,7 +135,7 @@ namespace VontaGenta.Controllers
                 var timesheet = new Timesheet();
                 vm.MapTo(timesheet);
 
-                var dto = await _timesheetsService.SaveTimesheet(activeOrg.ID, timesheet, user.Id, user.TimeZone.ZoneId, ct);
+                var dto = await _timesheetsService.SaveTimesheet(ActiveOrg.ID, timesheet, CurrentUser.Id, CurrentUser.TimeZone.ZoneId, ct);
 
                 if (!dto.IsSuccess)
                 {
@@ -212,16 +182,7 @@ namespace VontaGenta.Controllers
         // GET: Timesheets/Details/5
         public async Task<IActionResult> Details(int? id, DateTime? filterByDate, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _timesheetsService.GetTimesheetAndRelatedFieldsById(activeOrg.ID, id, user.TimeZone.ZoneId, ct);
+            var dto = await _timesheetsService.GetTimesheetAndRelatedFieldsById(ActiveOrg.ID, id, CurrentUser.TimeZone.ZoneId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -241,16 +202,7 @@ namespace VontaGenta.Controllers
         // GET: Timesheets/Edit/5
         public async Task<IActionResult> Edit(int? id, DateTime? filterByDate, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _timesheetsService.GetTimesheetAndRelatedFieldsById(activeOrg.ID, id, user.TimeZone.ZoneId, ct);
+            var dto = await _timesheetsService.GetTimesheetAndRelatedFieldsById(ActiveOrg.ID, id, CurrentUser.TimeZone.ZoneId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -265,7 +217,7 @@ namespace VontaGenta.Controllers
 
             vm.FilterByDate = filterByDate;
 
-            var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+            var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
 
             if (!string.IsNullOrEmpty(errors))
             {
@@ -282,16 +234,7 @@ namespace VontaGenta.Controllers
         public async Task<IActionResult> Edit(int id, TimesheetFormViewModel vm, CancellationToken ct)
         {
 
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+            var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
 
             if (!string.IsNullOrEmpty(errors))
             {
@@ -306,9 +249,9 @@ namespace VontaGenta.Controllers
                 vm.MapTo(updatedTimesheet);
 
                 // Since updated Timesheet comes from a view model it doesn't have all the required fields.
-                updatedTimesheet.AppUserID = user.Id;
+                updatedTimesheet.AppUserID = CurrentUser.Id;
 
-                var dto = await _timesheetsService.UpdateTimesheet(activeOrg.ID, updatedTimesheet, user.Id, user.TimeZone.ZoneId, ct);
+                var dto = await _timesheetsService.UpdateTimesheet(ActiveOrg.ID, updatedTimesheet, CurrentUser.Id, CurrentUser.TimeZone.ZoneId, ct);
 
                 if (!dto.IsSuccess)
                 {
@@ -328,16 +271,7 @@ namespace VontaGenta.Controllers
         // GET: Timesheets/Delete/5
         public async Task<IActionResult> Delete(int? id, DateTime? filterByDate, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _timesheetsService.GetTimesheetAndRelatedFieldsById(activeOrg.ID, id, user.TimeZone.ZoneId, ct);
+            var dto = await _timesheetsService.GetTimesheetAndRelatedFieldsById(ActiveOrg.ID, id, CurrentUser.TimeZone.ZoneId, ct);
 
             if (!dto.IsSuccess)
             {
@@ -359,16 +293,7 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(int id, DateTime? filterByDate, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _timesheetsService.DeleteTimesheet(activeOrg.ID, id, user.Id, ct);
+            var dto = await _timesheetsService.DeleteTimesheet(ActiveOrg.ID, id, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {

@@ -2,8 +2,8 @@ using System.Globalization;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using VontaGenta.Data;
 using VontaGenta.Entities;
+using VontaGenta.Filters;
 using VontaGenta.Mapping;
 using VontaGenta.Models;
 using VontaGenta.Services;
@@ -11,24 +11,21 @@ using VontaGenta.Services;
 namespace VontaGenta.Controllers
 {
     [Authorize]
+    [RequireActiveOrg]
     public class RevenuesController : BaseController
     {
-        private readonly IAppUserRepo _appUserRepo;
         private readonly IRevenuesService _revenuesService;
         private readonly IProjectsService _projectsService;
         private readonly IAppTimeZonesService _appTimeZonesService;
         private readonly ICurrenciesService _currenciesService;
         private readonly IConfiguration _config;
 
-        public RevenuesController(IAppUserRepo appUserRepo,
-            IRevenuesService revenuesService,
+        public RevenuesController(IRevenuesService revenuesService,
             IProjectsService projectsService,
-            IUserOrgsService userOrgsService,
             IAppTimeZonesService appTimeZonesService,
             ICurrenciesService currenciesService,
-            IConfiguration config) : base(userOrgsService)
+            IConfiguration config)
         {
-            _appUserRepo = appUserRepo;
             _revenuesService = revenuesService;
             _projectsService = projectsService;
             _appTimeZonesService = appTimeZonesService;
@@ -48,16 +45,7 @@ namespace VontaGenta.Controllers
                 // Don't redirect from here. No sensible place to redirect to.
             }
 
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _revenuesService.GetRevenues(activeOrg.ID, vm.FilterByDate, user.TimeZone.ZoneId, user.Id, ct);
+            var dto = await _revenuesService.GetRevenues(ActiveOrg.ID, vm.FilterByDate, CurrentUser.TimeZone.ZoneId, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -68,7 +56,7 @@ namespace VontaGenta.Controllers
 
             vm.FilterByDate = dto.AppDate;
 
-            var userTzNow = _appTimeZonesService.ConvertFromUtcToTimeZone(user.TimeZone.ZoneId, DateTime.UtcNow);
+            var userTzNow = _appTimeZonesService.ConvertFromUtcToTimeZone(CurrentUser.TimeZone.ZoneId, DateTime.UtcNow);
             vm.Today = userTzNow;
 
             vm.SystemVersion = GetSystemVersion(_config);
@@ -88,16 +76,7 @@ namespace VontaGenta.Controllers
         public async Task<IActionResult> Create(DateTime? filterByDate, CancellationToken ct)
         {
 
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var userTzNow = _appTimeZonesService.ConvertFromUtcToTimeZone(user.TimeZone.ZoneId, DateTime.UtcNow);
+            var userTzNow = _appTimeZonesService.ConvertFromUtcToTimeZone(CurrentUser.TimeZone.ZoneId, DateTime.UtcNow);
 
             // Always use the User's TZ now date to populate the date.
             // This will display a sensible date for the user in their time zone. If midnight UTC time is used it could convert to the previous day in the user's time zone. If user's time zone is behind UTC.
@@ -113,7 +92,7 @@ namespace VontaGenta.Controllers
                 filterByDate = userTzNow;
             }
 
-            var dto = _revenuesService.GetNewRevenue(user.Id, user.TimeZone.ZoneId, vm.EntryDate);
+            var dto = _revenuesService.GetNewRevenue(CurrentUser.Id, CurrentUser.TimeZone.ZoneId, vm.EntryDate);
 
             if (!dto.IsSuccess)
             {
@@ -123,7 +102,7 @@ namespace VontaGenta.Controllers
 
             dto.Revenue.MapTo(vm);
 
-            var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+            var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
 
             if (!string.IsNullOrEmpty(errors))
             {
@@ -139,16 +118,7 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(RevenueFormViewModel vm, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+            var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
 
             if (!string.IsNullOrEmpty(errors))
             {
@@ -161,7 +131,7 @@ namespace VontaGenta.Controllers
                 var revenue = new Revenue();
                 vm.MapTo(revenue);
 
-                var dto = await _revenuesService.SaveRevenue(activeOrg.ID, revenue, user.Id, ct);
+                var dto = await _revenuesService.SaveRevenue(ActiveOrg.ID, revenue, CurrentUser.Id, ct);
 
                 if (!dto.IsSuccess)
                 {
@@ -184,16 +154,7 @@ namespace VontaGenta.Controllers
         // GET: Revenues/Details/5
         public async Task<IActionResult> Details(int? id, DateTime? filterByDate, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _revenuesService.GetRevenueAndRelatedFieldsById(activeOrg.ID, id, user.Id, ct);
+            var dto = await _revenuesService.GetRevenueAndRelatedFieldsById(ActiveOrg.ID, id, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -213,16 +174,7 @@ namespace VontaGenta.Controllers
         // GET: Revenues/Edit/5
         public async Task<IActionResult> Edit(int? id, DateTime? filterByDate, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _revenuesService.GetRevenueAndRelatedFieldsById(activeOrg.ID, id, user.Id, ct);
+            var dto = await _revenuesService.GetRevenueAndRelatedFieldsById(ActiveOrg.ID, id, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -237,7 +189,7 @@ namespace VontaGenta.Controllers
 
             vm.FilterByDate = filterByDate;
 
-            var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+            var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
 
             if (!string.IsNullOrEmpty(errors))
             {
@@ -254,16 +206,7 @@ namespace VontaGenta.Controllers
         public async Task<IActionResult> Edit(int id, RevenueFormViewModel vm, CancellationToken ct)
         {
 
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var errors = await PopulateCreateViewModelSelectLists(vm, user.Id, activeOrg.ID, ct);
+            var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
 
             if (!string.IsNullOrEmpty(errors))
             {
@@ -281,9 +224,9 @@ namespace VontaGenta.Controllers
             vm.MapTo(updatedRevenue);
 
             // Since updated Revenue comes from a view model it doesn't have all the required fields.
-            updatedRevenue.AppUserID = user.Id;
+            updatedRevenue.AppUserID = CurrentUser.Id;
 
-            var dto = await _revenuesService.UpdateRevenue(activeOrg.ID, updatedRevenue, user.Id, ct);
+            var dto = await _revenuesService.UpdateRevenue(ActiveOrg.ID, updatedRevenue, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -301,16 +244,7 @@ namespace VontaGenta.Controllers
         // GET: Revenues/Delete/5
         public async Task<IActionResult> Delete(int? id, DateTime? filterByDate, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUserAndRelatedFields(HttpContext.User.Identity?.Name) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _revenuesService.GetRevenueAndRelatedFieldsById(activeOrg.ID, id, user.Id, ct);
+            var dto = await _revenuesService.GetRevenueAndRelatedFieldsById(ActiveOrg.ID, id, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -332,16 +266,7 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(int id, DateTime? filterByDate, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _revenuesService.DeleteRevenue(activeOrg.ID, id, user.Id, ct);
+            var dto = await _revenuesService.DeleteRevenue(ActiveOrg.ID, id, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {
