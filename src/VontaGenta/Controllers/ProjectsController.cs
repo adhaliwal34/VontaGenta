@@ -130,6 +130,10 @@ namespace VontaGenta.Controllers
 
                 SetError(dto.AppError);
             }
+            else
+            {
+                SetStatus(dto.Status);
+            }
 
             return RedirectToAction(nameof(Index));
         }
@@ -185,6 +189,8 @@ namespace VontaGenta.Controllers
                         SetError(dto.AppError);
                         return RedirectToAction(nameof(Index));
                     }
+
+                    SetStatus(dto.Status);
                 }
                 catch (Exception)
                 {
@@ -238,6 +244,10 @@ namespace VontaGenta.Controllers
             if (!deleteDto.IsSuccess)
             {
                 SetError(deleteDto.AppError);
+            }
+            else
+            {
+                SetStatus(deleteDto.Status);
             }
 
             return RedirectToAction(nameof(Index));

@@ -78,11 +78,7 @@ def wait_for_message(driver, text):
 
 
 def wait_for_list_row(driver, name):
-    """Waits for the projects list to show a row for the named project.
-
-    ProjectsController doesn't show a status message after a successful create,
-    edit or delete, so the tests check the list and the database instead.
-    """
+    """Waits for the projects list to show a row for the named project."""
     WebDriverWait(driver, timeout=10).until(
         EC.visibility_of_element_located((By.XPATH, f"//td[contains(., \"{name}\")]"))
     )
@@ -231,6 +227,7 @@ def test_create_project_from_list_page_logged_in_user(user_driver, app_url):
     name_input.send_keys(new_name)
     submit_button.click()
 
+    wait_for_message(user_driver, "Item saved")
     wait_for_list_row(user_driver, new_name)
 
     assert "/Projects" in user_driver.current_url
@@ -253,6 +250,7 @@ def test_edit_project_from_list_page_logged_in_user(user_driver, app_url, seeded
     name_input.send_keys(new_name)
     submit_button.click()
 
+    wait_for_message(user_driver, "Item updated")
     wait_for_list_row(user_driver, new_name)
 
     assert "/Projects" in user_driver.current_url
@@ -275,8 +273,9 @@ def test_delete_project_from_list_page_logged_in_user(user_driver, app_url, test
     submit_button = wait.until(EC.element_to_be_clickable((By.XPATH, "//input[@type='submit']")))
     submit_button.click()
 
-    wait.until(lambda driver: urlsplit(driver.current_url).path == "/Projects")
-    wait.until(EC.element_to_be_clickable((By.XPATH, "//a[starts-with(@href, '/Projects/Create')]")))
+    wait_for_message(user_driver, "Item deleted")
+
+    assert urlsplit(user_driver.current_url).path == "/Projects"
 
     assert name not in list_page_names(user_driver)
     assert get_project_name(test_db, project_id) is None
