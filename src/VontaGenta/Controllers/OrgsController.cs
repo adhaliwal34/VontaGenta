@@ -234,27 +234,18 @@ namespace VontaGenta.Controllers
                 return View(vm);
             }
 
-            try
+            var editedOrg = new Org { ID = id };
+
+            vm.MapTo(editedOrg);
+
+            var dto = await _orgsService.UpdateOrg(editedOrg, CurrentUser.Id, ct);
+
+            if (!dto.IsSuccess)
             {
-                var editedOrg = new Org { ID = id };
-
-                vm.MapTo(editedOrg);
-
-                var dto = await _orgsService.UpdateOrg(editedOrg, CurrentUser.Id, ct);
-
-                if (!dto.IsSuccess)
-                {
-                    SetError(dto.AppError);
-                }
-
-                SetStatus(dto.Status);
+                SetError(dto.AppError);
             }
-            catch (Exception)
-            {
-                SetError("Error on update");
-                // TODO log exception
-                return RedirectToAction(nameof(Index));
-            }
+
+            SetStatus(dto.Status);
 
             return RedirectToAction(nameof(Index));
         }
