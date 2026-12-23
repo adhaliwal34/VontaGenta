@@ -78,32 +78,23 @@ namespace VontaGenta.Controllers
                 return View(vm);
             }
 
-            try
+            var client = new Client
             {
-                var client = new Client
-                {
-                    AppUserID = CurrentUser.Id,
-                    OrgID = ActiveOrg.ID
-                };
+                AppUserID = CurrentUser.Id,
+                OrgID = ActiveOrg.ID
+            };
 
-                vm.MapTo(client);
+            vm.MapTo(client);
 
-                var dto = await _clientsService.SaveClient(ActiveOrg.ID, client, CurrentUser.Id, ct);
+            var dto = await _clientsService.SaveClient(ActiveOrg.ID, client, CurrentUser.Id, ct);
 
-                if (!dto.IsSuccess)
-                {
-                    SetError(dto.AppError);
-                    return View(vm);
-                }
-
-                SetStatus(dto.Status);
-            }
-            catch (Exception)
+            if (!dto.IsSuccess)
             {
-                //TODO log error
-                SetError("Error on create");
+                SetError(dto.AppError);
                 return View(vm);
             }
+
+            SetStatus(dto.Status);
 
             return RedirectToAction(nameof(Index));
         }
@@ -141,28 +132,19 @@ namespace VontaGenta.Controllers
                 return View(vm);
             }
 
-            try
+            var editedClient = new Client { ID = id };
+
+            vm.MapTo(editedClient);
+
+            var dto = await _clientsService.UpdateClient(ActiveOrg.ID, editedClient, CurrentUser.Id, ct);
+
+            if (!dto.IsSuccess)
             {
-                var editedClient = new Client { ID = id };
-
-                vm.MapTo(editedClient);
-
-                var dto = await _clientsService.UpdateClient(ActiveOrg.ID, editedClient, CurrentUser.Id, ct);
-
-                if (!dto.IsSuccess)
-                {
-                    SetError(dto.AppError);
-                    return View(vm);
-                }
-
-                SetStatus(dto.Status);
-            }
-            catch (Exception)
-            {
-                //TODO log error
-                SetError("Error on update");
+                SetError(dto.AppError);
                 return View(vm);
             }
+
+            SetStatus(dto.Status);
 
             return RedirectToAction(nameof(Index));
         }
@@ -195,24 +177,14 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(int id, CancellationToken ct)
         {
-            try
-            {
-                var dto = await _clientsService.DeleteClient(ActiveOrg.ID, id, CurrentUser.Id, ct);
+            var dto = await _clientsService.DeleteClient(ActiveOrg.ID, id, CurrentUser.Id, ct);
 
-                if (!dto.IsSuccess)
-                {
-                    SetError(dto.AppError);
-                }
-
-                SetStatus(dto.Status);
-            }
-            catch (Exception)
+            if (!dto.IsSuccess)
             {
-                //TODO log error
-                SetError("Error on delete");
-                //TODO redirect to delete confirmation page
-                return RedirectToAction(nameof(Index));
+                SetError(dto.AppError);
             }
+
+            SetStatus(dto.Status);
 
             return RedirectToAction(nameof(Index));
         }
