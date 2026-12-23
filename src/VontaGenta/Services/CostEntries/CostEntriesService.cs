@@ -1,4 +1,5 @@
 using System.Data;
+using Npgsql;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Mapping;
@@ -7,6 +8,8 @@ namespace VontaGenta.Services
 {
     public class CostEntriesService : ICostEntriesService
     {
+        private const string ParentNotFoundMessage = "Error: Project, category or currency not found";
+
         private readonly IUnitOfWork _unitOfWork;
         private readonly ILogger<CostEntriesService> _logger;
 
@@ -20,17 +23,22 @@ namespace VontaGenta.Services
         {
             var dto = new GetTotalCountCostEntryDTO();
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 dto.Total = await _unitOfWork.CostEntries.GetTotalCountCostEntriesForOrg(activeOrgId, year, month, ct);
                 await _unitOfWork.CommitAsync(ct);
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
-                _logger.LogError(ex, "Error getting cost entries count");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting cost entries count for org {OrgId}", activeOrgId);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error: Getting total count.";
             }
 
@@ -41,17 +49,22 @@ namespace VontaGenta.Services
         {
             var dto = new GetCostEntriesDTO();
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 dto.List = await _unitOfWork.CostEntries.GetCostEntriesForOrg(activeOrgId, year, month, page, itemsPerPage, ct);
                 await _unitOfWork.CommitAsync(ct);
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
-                _logger.LogError(ex, "Error getting cost entries");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting cost entries for org {OrgId}", activeOrgId);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on getting cost entries";
             }
 
@@ -62,10 +75,10 @@ namespace VontaGenta.Services
         {
             var dto = new GetCostEntryDTO();
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // RLS hides cost entries outside the active org, so they come back as not found.
                 dto.CostEntry = await _unitOfWork.CostEntries.GetCostEntryAndRelatedFields(id, ct);
                 await _unitOfWork.CommitAsync(ct);
@@ -75,10 +88,15 @@ namespace VontaGenta.Services
                     dto.AppError = "Error: Not found";
                 }
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+            catch (Exception ex)
+            {
                 _logger.LogError(ex, "Error getting cost entry {CostEntryId}", id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on getting cost entry";
             }
 
@@ -99,9 +117,10 @@ namespace VontaGenta.Services
 
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // 0 if the project or category isn't in the active org.
-                var savedId = await _unitOfWork.ExecuteInTransactionAsync(activeOrgId,
-                    () => _unitOfWork.CostEntries.SaveCostEntry(costEntry, ct), ct: ct);
+                var savedId = await _unitOfWork.CostEntries.SaveCostEntry(costEntry, ct);
 
                 if (savedId > 0)
                 {
@@ -112,14 +131,25 @@ namespace VontaGenta.Services
                 else
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    dto.AppError = "Save failed";
+                    dto.AppError = ParentNotFoundMessage;
                 }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            {
+                // The currency doesn't exist. A missing project or category inserts nothing instead.
+                _logger.LogWarning(ex, "Cost entry for user {UserId} refers to a missing currency {CurrencyId}", userId, costEntry.CurrencyID);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                dto.AppError = ParentNotFoundMessage;
             }
             catch (Exception ex)
             {
-                // No-op if ExecuteInTransactionAsync or CommitAsync already ended the transaction.
+                _logger.LogError(ex, "Error saving cost entry for user {UserId}", userId);
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
-                _logger.LogError(ex, "Error saving cost entry");
                 dto.AppError = "Error on save";
             }
 
@@ -130,10 +160,10 @@ namespace VontaGenta.Services
         {
             var dto = new UpdateCostEntryDTO();
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // RLS hides cost entries outside the active org, so they come back as not found.
                 var storedCostEntry = await _unitOfWork.CostEntries.GetCostEntry(costEntry.ID, ct);
 
@@ -155,7 +185,6 @@ namespace VontaGenta.Services
                 // Mapping never overwrites the user or org.
                 costEntry.MapTo(storedCostEntry);
 
-                // 0 if the new project or category isn't in the cost entry's org (composite FKs).
                 var affectedRows = await _unitOfWork.CostEntries.UpdateCostEntry(storedCostEntry, ct);
 
                 if (affectedRows > 0)
@@ -166,13 +195,25 @@ namespace VontaGenta.Services
                 else
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    dto.AppError = "Update failed";
+                    dto.AppError = "Error: Not found";
                 }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            {
+                // The currency doesn't exist, or the project or category doesn't exist or is in another org.
+                _logger.LogWarning(ex, "Cost entry {CostEntryId} can't be updated because its project, category or currency is missing", costEntry.ID);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                dto.AppError = ParentNotFoundMessage;
             }
             catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 _logger.LogError(ex, "Error updating cost entry {CostEntryId}", costEntry.ID);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error: Error on update";
             }
 
@@ -183,10 +224,10 @@ namespace VontaGenta.Services
         {
             var dto = new DeleteCostEntryDTO();
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // RLS hides cost entries outside the active org, so they come back as not found.
                 var costEntry = await _unitOfWork.CostEntries.GetCostEntry(id, ct);
 
@@ -215,13 +256,18 @@ namespace VontaGenta.Services
                 else
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    dto.AppError = "Failed to delete item. There might be existing data associated to this item which is blocking the deletion.";
+                    dto.AppError = "Error: Not found";
                 }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
             }
             catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 _logger.LogError(ex, "Error deleting cost entry {CostEntryId}", id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error: Error on delete";
             }
 
