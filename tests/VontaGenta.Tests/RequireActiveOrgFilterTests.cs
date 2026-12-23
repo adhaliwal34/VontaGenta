@@ -14,7 +14,40 @@ namespace VontaGenta.Tests
 {
     public class RequireActiveOrgFilterTests
     {
+        private readonly Mock<IAppUserRepo> _appUserRepo = new();
         private readonly Mock<IUserOrgsService> _userOrgsService = new();
+
+        public RequireActiveOrgFilterTests()
+        {
+            _appUserRepo.Setup(r => r.GetAppUserAndRelatedFields(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new AppUser { Id = "user-1" });
+        }
+
+        [Fact]
+        public async Task ADatabaseErrorLoadingTheUserIsNotReportedAsAMissingUser()
+        {
+            _appUserRepo.Setup(r => r.GetAppUserAndRelatedFields(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("Database down"));
+            var context = CreateContext();
+
+            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => RunFilter(context));
+
+            Assert.Equal("Database down", thrown.Message);
+            Assert.Null(context.Result);
+        }
+
+        [Fact]
+        public async Task AMissingUserIsReportedAsNotFound()
+        {
+            _appUserRepo.Setup(r => r.GetAppUserAndRelatedFields(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((AppUser?)null);
+            var context = CreateContext();
+
+            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => RunFilter(context));
+
+            Assert.Equal("Logged in user not found", thrown.Message);
+            Assert.Null(context.Result);
+        }
 
         [Fact]
         public async Task ADatabaseErrorIsNotTurnedIntoTheNoActiveOrgRedirect()
@@ -49,14 +82,10 @@ namespace VontaGenta.Tests
 
         private ActionExecutingContext CreateContext()
         {
-            var appUserRepo = new Mock<IAppUserRepo>();
-            appUserRepo.Setup(r => r.GetAppUserAndRelatedFields(It.IsAny<string?>()))
-                .ReturnsAsync(new AppUser { Id = "user-1" });
-
             var httpContext = new DefaultHttpContext
             {
                 RequestServices = new ServiceCollection()
-                    .AddSingleton(appUserRepo.Object)
+                    .AddSingleton(_appUserRepo.Object)
                     .AddSingleton(_userOrgsService.Object)
                     .BuildServiceProvider()
             };
