@@ -22,20 +22,11 @@ namespace VontaGenta.Controllers
         // GET: CostCategories
         public async Task<IActionResult> Index(CancellationToken ct)
         {
-            // This action is often redirected to with status messages and should maintain that data.
-            var existingStatus = GetStatus();
-
             var dto = await _costCategoriesService.GetCategoriesForOrg(ActiveOrg.ID, ct);
 
             if (!dto.IsSuccess)
             {
                 SetError($"{dto.AppError}");
-            }
-
-            if (existingStatus != null || dto.Status != null)
-            {
-                SetStatus($"{existingStatus} {dto.Status}");
-                // Don't redirect from here. No sensible place to redirect to.
             }
 
             var vm = new CostCategoryIndexViewModel();

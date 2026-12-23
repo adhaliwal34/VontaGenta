@@ -35,15 +35,6 @@ namespace VontaGenta.Controllers
         // GET: CostEntries
         public IActionResult Index(CostEntryIndexViewModel vm)
         {
-            // This action is often redirected to with status messages and should maintain that data.
-            var existingStatus = GetStatus();
-
-            if (existingStatus != null)
-            {
-                SetStatus($"{existingStatus}");
-                // Don't redirect from here. No sensible place to redirect to.
-            }
-
             if (vm.Year <= 0)
             {
                 vm.Year = DateTime.Today.Year;
@@ -60,9 +51,6 @@ namespace VontaGenta.Controllers
         // GET: CostEntries/List
         public async Task<IActionResult> List(CostEntryListViewModel vm, CancellationToken ct)
         {
-            // This action is often redirected to with status messages and should maintain that data.
-            var existingStatus = GetStatus();
-
             if (vm.Year <= 0)
             {
                 vm.Year = DateTime.Today.Year;
@@ -90,12 +78,6 @@ namespace VontaGenta.Controllers
             if (!dto.IsSuccess)
             {
                 SetError($"{dto.AppError}");
-            }
-
-            if (existingStatus != null || dto.Status != null)
-            {
-                SetStatus($"{existingStatus} {dto.Status}");
-                // Don't redirect from here. No sensible place to redirect to.
             }
 
             foreach (var item in dto.List)

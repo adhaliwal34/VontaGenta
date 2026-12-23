@@ -22,20 +22,11 @@ namespace VontaGenta.Controllers
         // GET: Clients
         public async Task<IActionResult> Index(ClientIndexViewModel vm, CancellationToken ct)
         {
-            // This action is often redirected to with status messages and should maintain that data.
-            var existingStatus = GetStatus();
-
             var dto = await _clientsService.GetClientsForOrg(ActiveOrg.ID, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {
                 SetError($"{dto.AppError}");
-            }
-
-            if (existingStatus != null || dto.Status != null)
-            {
-                SetStatus($"{existingStatus} {dto.Status}");
-                // Don't redirect from here. No sensible place to redirect to.
             }
 
             foreach (var item in dto.List)
