@@ -1,4 +1,5 @@
 using System.Data;
+using Npgsql;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Mapping;
@@ -20,17 +21,22 @@ namespace VontaGenta.Services
         {
             var dto = new GetProjectsDTO();
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 dto.List = await _unitOfWork.Projects.GetProjectsForOrg(activeOrgId, ct);
                 await _unitOfWork.CommitAsync(ct);
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
-                _logger.LogError(ex, "Error getting projects");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting projects for org {OrgId}", activeOrgId);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on getting projects";
             }
 
@@ -41,10 +47,10 @@ namespace VontaGenta.Services
         {
             var dto = new GetProjectDTO();
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 dto.Project = await _unitOfWork.Projects.GetProjectAndRelatedFields(id, ct);
                 await _unitOfWork.CommitAsync(ct);
 
@@ -53,10 +59,15 @@ namespace VontaGenta.Services
                     dto.AppError = "Error: Not found";
                 }
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+            catch (Exception ex)
+            {
                 _logger.LogError(ex, "Error getting project {ProjectId}", id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on getting project";
             }
 
@@ -75,8 +86,9 @@ namespace VontaGenta.Services
 
             try
             {
-                var affectedRows = await _unitOfWork.ExecuteInTransactionAsync(activeOrgId,
-                    () => _unitOfWork.Projects.SaveProject(project, ct), ct: ct);
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
+                var affectedRows = await _unitOfWork.Projects.SaveProject(project, ct);
 
                 if (affectedRows > 0)
                 {
@@ -86,14 +98,19 @@ namespace VontaGenta.Services
                 else
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    dto.AppError = "Save failed";
+                    // Nothing is inserted when the client doesn't exist or is in another org.
+                    dto.AppError = "Error: Client not found";
                 }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
             }
             catch (Exception ex)
             {
-                // No-op if ExecuteInTransactionAsync or CommitAsync already ended the transaction.
+                _logger.LogError(ex, "Error saving project for user {UserId}", userId);
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
-                _logger.LogError(ex, "Error saving project");
                 dto.AppError = "Error on save";
             }
 
@@ -104,10 +121,10 @@ namespace VontaGenta.Services
         {
             var dto = new UpdateProjectDTO();
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // RLS hides projects outside the active org, so they come back as not found.
                 var storedProject = await _unitOfWork.Projects.GetProject(project.ID, ct);
 
@@ -138,13 +155,25 @@ namespace VontaGenta.Services
                 else
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    dto.AppError = "Error: Error on update";
+                    dto.AppError = "Error: Not found";
                 }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            {
+                // The client doesn't exist or is in another org.
+                _logger.LogWarning(ex, "Project {ProjectId} can't be moved to client {ClientId}", project.ID, project.ClientID);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                dto.AppError = "Error: Client not found";
             }
             catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 _logger.LogError(ex, "Error updating project {ProjectId}", project.ID);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error: Error on update";
             }
 
@@ -155,10 +184,10 @@ namespace VontaGenta.Services
         {
             var dto = new DeleteProjectDTO();
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // RLS hides projects outside the active org, so they come back as not found.
                 var project = await _unitOfWork.Projects.GetProject(id, ct);
 
@@ -187,13 +216,26 @@ namespace VontaGenta.Services
                 else
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    dto.AppError = "Failed to delete item. There might be existing data associated to this item which is blocking the deletion.";
+                    dto.AppError = "Error: Not found";
                 }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+            catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.RestrictViolation or PostgresErrorCodes.ForeignKeyViolation)
+            {
+                // Postgres 18 reports a delete blocked by ON DELETE RESTRICT as a restrict violation.
+                // Earlier versions report a foreign key violation.
+                _logger.LogWarning(ex, "Project {ProjectId} can't be deleted because other data refers to it", id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                dto.AppError = "Failed to delete item. There might be existing data associated to this item which is blocking the deletion.";
             }
             catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 _logger.LogError(ex, "Error deleting project {ProjectId}", id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error: Error on delete";
             }
 
