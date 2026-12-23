@@ -17,7 +17,7 @@ namespace VontaGenta.Data
         /// <param name="userId">The ID of the user executing the command.</param>
         /// <param name="ct">The cancellation token.</param>
         /// <param name="tx">The db transaction. Should be created with UnitOfWork.BeginTransactionAsync().</param>
-        /// <returns>1 for success. 0 or lower for errors.</returns>
+        /// <returns>1 for success. 0 if the active org has no such client.</returns>
         Task<int> DeleteClient(int clientId, string userId, CancellationToken ct, NpgsqlTransaction? tx = null);
     }
 }
