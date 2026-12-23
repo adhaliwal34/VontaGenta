@@ -360,13 +360,17 @@ namespace VontaGenta.Controllers
             return RedirectToAction(nameof(Index));
         }
 
+        [AllowNoActiveOrg]
         public async Task<IActionResult> DeleteInviteConfirmation(int id, CancellationToken ct)
         {
-            var dto = await _orgInvitesService.GetOrgInviteToUser(id, CurrentUser.Id, ct);
+            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+
+            var dto = await _orgInvitesService.GetOrgInviteToUser(id, user.Id, ct);
 
             if (!dto.IsSuccess)
             {
                 SetError(dto.AppError);
+                return RedirectToAction(nameof(Index));
             }
 
             var vm = new OrgInviteDeleteConfirmationViewModel();
@@ -378,9 +382,12 @@ namespace VontaGenta.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [AllowNoActiveOrg]
         public async Task<IActionResult> DeleteInvite(int id, CancellationToken ct)
         {
-            var dto = await _orgInvitesService.DeleteOrgInvite(id, CurrentUser.Id, ct);
+            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
+
+            var dto = await _orgInvitesService.DeleteOrgInvite(id, user.Id, ct);
 
             if (!dto.IsSuccess)
             {
