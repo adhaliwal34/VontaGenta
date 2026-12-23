@@ -73,8 +73,7 @@
         </nav>
     </header>
     <div class="container">
-        <partial name="_StatusMessage" model=@TempData["StatusMessage"] />
-        <partial name="_ErrorMessage" model=@TempData["ErrorMessage"] />
+        <partial name="_Messages" />
         <main role="main" class="pb-3">
             @RenderBody()
         </main>

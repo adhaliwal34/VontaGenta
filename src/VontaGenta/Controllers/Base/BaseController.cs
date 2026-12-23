@@ -29,14 +29,20 @@ namespace VontaGenta.Controllers
         private string NotSetByFilterMessage(string propertyName) =>
             $"{propertyName} isn't set. {GetType().Name} needs [RequireActiveOrg], and the action mustn't have [AllowNoActiveOrg].";
 
-        protected void SetStatus(string message)
+        /// <summary>
+        /// Adds a status message to the ones shown at the top of the next page. Does nothing if it's empty.
+        /// </summary>
+        protected void SetStatus(string? message)
         {
-            TempData["StatusMessage"] = message;
+            TempData.AddStatusMessage(message);
         }
 
-        protected void SetError(string message)
+        /// <summary>
+        /// Adds an error message to the ones shown at the top of the next page. Does nothing if it's empty.
+        /// </summary>
+        protected void SetError(string? message)
         {
-            TempData["ErrorMessage"] = message;
+            TempData.AddErrorMessage(message);
         }
 
         protected float GetSystemVersion(IConfiguration config)

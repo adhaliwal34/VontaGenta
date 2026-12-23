@@ -1,0 +1,16 @@
+@using VontaGenta.ViewHelpers
+
+@foreach (var message in TempData.ReadStatusMessages())
+{
+    <div class="alert alert-success alert-dismissible" role="alert">
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        @message
+    </div>
+}
+@foreach (var message in TempData.ReadErrorMessages())
+{
+    <div class="alert alert-danger alert-dismissible" role="alert">
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        @message
+    </div>
+}
