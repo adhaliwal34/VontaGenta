@@ -98,7 +98,7 @@ app.MapControllerRoute(
     pattern: "{controller=Home}/{action=Index}/{id?}");
 app.MapRazorPages();
 
-// Logging is set to errors only, which hides the usual "Now listening on" message, so show the
+// Logging is set to warnings and errors only, which hides the usual "Now listening on" message, so show the
 // addresses in the terminal. This isn't logged, and isn't shown when the output is redirected,
 // as it is by the browser tests.
 if (!Console.IsOutputRedirected)

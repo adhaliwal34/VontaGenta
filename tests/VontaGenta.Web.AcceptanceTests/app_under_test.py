@@ -177,7 +177,7 @@ def app_environment(db, url=None):
     env["ConnectionStrings__ApplicationDbContext"] = db.app_connection_string()
     if url:
         # A Kestrel endpoint in appsettings takes priority over --urls, so set
-        # the address of the endpoint named Https. If appsettings defines it, it
+        # the address of the endpoint named Https instead. If appsettings defines it, it
         # keeps its certificate. Otherwise it's created with the ASP.NET
         # development certificate.
         env["Kestrel__Endpoints__Https__Url"] = url
@@ -226,7 +226,7 @@ def running_app(app_dll, db, log_path):
     # the app's own logging never sees, such as a bad setting or a port in use
     with app_working_dir() as work_dir, open(log_path, "w", encoding="utf-8") as log:
         process = subprocess.Popen(
-            ["dotnet", str(app_dll), "--urls", url],
+            ["dotnet", str(app_dll)],
             cwd=work_dir,
             env=app_environment(db, url),
             stdout=log,
@@ -235,7 +235,7 @@ def running_app(app_dll, db, log_path):
         try:
             wait_for_app(process, url, log_path)
             started = True
-            print(f"\nApp running at {url}, errors logged to {log_path}")
+            print(f"\nApp running at {url}, warnings and errors logged to {log_path}")
             yield url
         finally:
             process.terminate()
@@ -245,10 +245,10 @@ def running_app(app_dll, db, log_path):
                 process.kill()
                 process.wait()
 
-    # The app only logs errors, so an empty log means there were none
+    # The app only logs warnings and errors, so an empty log means there were none
     if started and log_path.stat().st_size == 0:
         log_path.unlink()
-        print(f"\nThe app logged no errors, so {log_path.name} was deleted")
+        print(f"\nThe app logged no warnings or errors, so {log_path.name} was deleted")
 
 
 def wait_for_app(process, url, log_path):
