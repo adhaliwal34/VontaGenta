@@ -139,7 +139,16 @@ namespace VontaGenta.DbTests
                 foreach (var script in new[] { "vonta_genta_db_schema.sql", "vonta_genta_db_seed.sql" })
                 {
                     var sql = await File.ReadAllTextAsync(Path.Combine(setupDir, script));
-                    await conn.ExecuteAsync(sql);
+                    try
+                    {
+                        await conn.ExecuteAsync(sql);
+                    }
+                    catch (NpgsqlException ex)
+                    {
+                        // Every test fails if setup fails, so say which script broke
+                        // rather than leave a bare Postgres error on each one.
+                        throw new InvalidOperationException($"Loading DatabaseSetup/{script} failed: {ex.Message}", ex);
+                    }
                 }
 
                 // The same grants as DatabaseSetup/03-app-user.sql
