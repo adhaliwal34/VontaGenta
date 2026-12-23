@@ -98,6 +98,18 @@ app.MapControllerRoute(
     pattern: "{controller=Home}/{action=Index}/{id?}");
 app.MapRazorPages();
 
-Console.WriteLine("Running app now...");
+// Logging is set to errors only, which hides the usual "Now listening on" message, so show the
+// addresses in the terminal. This isn't logged, and isn't shown when the output is redirected,
+// as it is by the browser tests.
+if (!Console.IsOutputRedirected)
+{
+    app.Lifetime.ApplicationStarted.Register(() =>
+    {
+        foreach (var url in app.Urls)
+        {
+            Console.WriteLine($"Running app now on {url}");
+        }
+    });
+}
 
 app.Run();
