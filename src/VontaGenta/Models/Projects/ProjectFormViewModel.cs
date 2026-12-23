@@ -6,8 +6,14 @@ namespace VontaGenta.Models
 {
     public class ProjectFormViewModel : IHasClientsSelectLists
     {
+        // The limits match the columns in the projects table.
+        [Required]
+        [MaxLength(255)]
         public string Name { get; set; }
+
+        [MaxLength(1000)]
         public string Description { get; set; }
+
         public DateTime StartDate { get; set; }
         public DateTime EndDate { get; set; }
         [Required]
