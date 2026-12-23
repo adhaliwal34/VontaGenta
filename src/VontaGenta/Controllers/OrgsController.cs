@@ -367,6 +367,7 @@ namespace VontaGenta.Controllers
             if (!dto.IsSuccess)
             {
                 SetError(dto.AppError);
+                return RedirectToAction(nameof(Index));
             }
 
             var vm = new OrgInviteDeleteConfirmationViewModel();
