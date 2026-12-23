@@ -107,7 +107,10 @@ if (!Console.IsOutputRedirected)
     {
         foreach (var url in app.Urls)
         {
-            Console.WriteLine($"Running app now on {url}");
+            // An endpoint with a host name, such as https://example.com:7172, listens on every
+            // network interface and shows as https://[::]:7172, which a browser can't open.
+            var browsableUrl = url.Replace("://[::]:", "://localhost:").Replace("://0.0.0.0:", "://localhost:");
+            Console.WriteLine($"Running app now on {browsableUrl}");
         }
     });
 }
