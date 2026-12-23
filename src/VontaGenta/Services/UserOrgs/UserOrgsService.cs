@@ -22,26 +22,11 @@ namespace VontaGenta.Services
             return dto;
         }
 
-        public async Task<IsOrgMemberDTO> IsOrgMember(string userId, int orgId, CancellationToken ct)
-        {
-            var dto = new IsOrgMemberDTO
-            {
-                IsOrgMember = await _unitOfWork.UserOrgs.IsOrgMember(userId, orgId, ct)
-            };
-
-            return dto;
-        }
-
         public async Task<LeaveOrgDTO> LeaveOrg(string userId, int orgId, CancellationToken ct)
         {
             var dto = new LeaveOrgDTO();
 
-            var isOrgMemberDto = new IsOrgMemberDTO
-            {
-                IsOrgMember = await _unitOfWork.UserOrgs.IsOrgMember(userId, orgId, ct)
-            };
-
-            if (!isOrgMemberDto.IsOrgMember)
+            if (!await _unitOfWork.UserOrgs.IsOrgMember(userId, orgId, ct))
             {
                 dto.AppError = "Error: Not found";
                 return dto;
