@@ -2,25 +2,12 @@ using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using VontaGenta.Entities;
 using VontaGenta.Models;
-using VontaGenta.Services;
 using VontaGenta.ViewHelpers;
 
 namespace VontaGenta.Controllers
 {
     public abstract class BaseController : Controller
     {
-        // Only for controllers that still call GetActiveOrgSetName. Removed once they all use [RequireActiveOrg].
-        private readonly IUserOrgsService? _userOrgsService;
-
-        protected BaseController()
-        {
-        }
-
-        protected BaseController(IUserOrgsService userOrgsService)
-        {
-            _userOrgsService = userOrgsService;
-        }
-
         /// <summary>
         /// The logged-in user, with their time zone. Set by <see cref="Filters.RequireActiveOrgAttribute"/>.
         /// </summary>
@@ -92,22 +79,6 @@ namespace VontaGenta.Controllers
             }
 
             return sysVerFloat;
-        }
-
-        protected async Task<Org?> GetActiveOrgSetName(string userId, CancellationToken ct)
-        {
-            var userOrgsService = _userOrgsService
-                ?? throw new InvalidOperationException($"{GetType().Name} must pass IUserOrgsService to the BaseController constructor.");
-
-            var activeOrgDto = await userOrgsService.GetActiveOrg(userId, ct);
-
-            if (activeOrgDto.IsSuccess)
-            {
-                ViewData["OrgName"] = activeOrgDto.Org.Name;
-                return activeOrgDto.Org;
-            }
-
-            return null;
         }
 
         #region Select List Helpers
