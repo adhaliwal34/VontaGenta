@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using VontaGenta.Data;
 using VontaGenta.Entities;
+using VontaGenta.Filters;
 using VontaGenta.Mapping;
 using VontaGenta.Models;
 using VontaGenta.Services;
@@ -9,16 +9,13 @@ using VontaGenta.Services;
 namespace VontaGenta.Controllers
 {
     [Authorize]
+    [RequireActiveOrg]
     public class CostCategoriesController : BaseController
     {
-        private readonly IAppUserRepo _appUserRepo;
         private readonly ICostCategoriesService _costCategoriesService;
 
-        public CostCategoriesController(IAppUserRepo appUserRepo,
-            ICostCategoriesService costCategoriesService,
-            IUserOrgsService userOrgsService) : base(userOrgsService)
+        public CostCategoriesController(ICostCategoriesService costCategoriesService)
         {
-            _appUserRepo = appUserRepo;
             _costCategoriesService = costCategoriesService;
         }
 
@@ -28,16 +25,7 @@ namespace VontaGenta.Controllers
             // This action is often redirected to with status messages and should maintain that data.
             var existingStatus = GetStatus();
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _costCategoriesService.GetCategoriesForOrg(activeOrg.ID, ct);
+            var dto = await _costCategoriesService.GetCategoriesForOrg(ActiveOrg.ID, ct);
 
             if (!dto.IsSuccess)
             {
@@ -72,16 +60,7 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _costCategoriesService.GetCategory(activeOrg.ID, id.Value, ct);
+            var dto = await _costCategoriesService.GetCategory(ActiveOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -97,17 +76,8 @@ namespace VontaGenta.Controllers
         }
 
         // GET: CostCategories/Create
-        public async Task<IActionResult> Create(CancellationToken ct)
+        public IActionResult Create()
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
             var vm = new CostCategoryFormViewModel();
 
             return View(vm);
@@ -118,15 +88,6 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(CostCategoryFormViewModel vm, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
             if (!ModelState.IsValid)
             {
                 return View(vm);
@@ -136,10 +97,10 @@ namespace VontaGenta.Controllers
 
             vm.MapTo(category);
 
-            category.AppUserID = user.Id;
-            category.OrgID = activeOrg.ID;
+            category.AppUserID = CurrentUser.Id;
+            category.OrgID = ActiveOrg.ID;
 
-            var dto = await _costCategoriesService.SaveCategory(activeOrg.ID, category, user.Id, ct);
+            var dto = await _costCategoriesService.SaveCategory(ActiveOrg.ID, category, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -157,16 +118,7 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _costCategoriesService.GetCategory(activeOrg.ID, id.Value, ct);
+            var dto = await _costCategoriesService.GetCategory(ActiveOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -186,15 +138,6 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(int id, CostCategoryFormViewModel vm, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
             if (!ModelState.IsValid)
             {
                 return View(vm);
@@ -204,9 +147,9 @@ namespace VontaGenta.Controllers
 
             vm.MapTo(editedCategory);
 
-            editedCategory.AppUserID = user.Id;
+            editedCategory.AppUserID = CurrentUser.Id;
 
-            var dto = await _costCategoriesService.UpdateCategory(activeOrg.ID, editedCategory, ct);
+            var dto = await _costCategoriesService.UpdateCategory(ActiveOrg.ID, editedCategory, ct);
 
             if (!dto.IsSuccess)
             {
@@ -224,16 +167,7 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _costCategoriesService.GetCategory(activeOrg.ID, id.Value, ct);
+            var dto = await _costCategoriesService.GetCategory(ActiveOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -258,16 +192,7 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _costCategoriesService.DeleteCategory(activeOrg.ID, id.Value, ct);
+            var dto = await _costCategoriesService.DeleteCategory(ActiveOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {

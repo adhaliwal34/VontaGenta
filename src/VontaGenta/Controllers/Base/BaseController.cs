@@ -2,20 +2,32 @@ using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using VontaGenta.Entities;
 using VontaGenta.Models;
-using VontaGenta.Services;
 using VontaGenta.ViewHelpers;
 
 namespace VontaGenta.Controllers
 {
-    public class BaseController : Controller
+    public abstract class BaseController : Controller
     {
-
-        private readonly IUserOrgsService _userOrgsService;
-
-        protected BaseController(IUserOrgsService userOrgsService)
+        /// <summary>
+        /// The logged-in user, with their time zone. Set by <see cref="Filters.RequireActiveOrgAttribute"/>.
+        /// </summary>
+        protected internal AppUser CurrentUser
         {
-            _userOrgsService = userOrgsService;
+            get => field ?? throw new InvalidOperationException(NotSetByFilterMessage(nameof(CurrentUser)));
+            set => field = value;
         }
+
+        /// <summary>
+        /// The logged-in user's active org. Set by <see cref="Filters.RequireActiveOrgAttribute"/>.
+        /// </summary>
+        protected internal Org ActiveOrg
+        {
+            get => field ?? throw new InvalidOperationException(NotSetByFilterMessage(nameof(ActiveOrg)));
+            set => field = value;
+        }
+
+        private string NotSetByFilterMessage(string propertyName) =>
+            $"{propertyName} isn't set. {GetType().Name} needs [RequireActiveOrg], and the action mustn't have [AllowNoActiveOrg].";
 
         protected void SetStatus(string message)
         {
@@ -67,19 +79,6 @@ namespace VontaGenta.Controllers
             }
 
             return sysVerFloat;
-        }
-
-        protected async Task<Org?> GetActiveOrgSetName(string userId, CancellationToken ct)
-        {
-            var activeOrgDto = await _userOrgsService.GetActiveOrg(userId, ct);
-
-            if (activeOrgDto.IsSuccess)
-            {
-                ViewData["OrgName"] = activeOrgDto.Org.Name;
-                return activeOrgDto.Org;
-            }
-
-            return null;
         }
 
         #region Select List Helpers

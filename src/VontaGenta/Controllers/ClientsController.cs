@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using VontaGenta.Data;
 using VontaGenta.Entities;
+using VontaGenta.Filters;
 using VontaGenta.Mapping;
 using VontaGenta.Models;
 using VontaGenta.Services;
@@ -9,16 +9,13 @@ using VontaGenta.Services;
 namespace VontaGenta.Controllers
 {
     [Authorize]
+    [RequireActiveOrg]
     public class ClientsController : BaseController
     {
-        private readonly IAppUserRepo _appUserRepo;
         private readonly IClientsService _clientsService;
 
-        public ClientsController(IAppUserRepo appUserRepo,
-            IClientsService clientsService,
-            IUserOrgsService userOrgsService) : base(userOrgsService)
+        public ClientsController(IClientsService clientsService)
         {
-            _appUserRepo = appUserRepo;
             _clientsService = clientsService;
         }
 
@@ -28,16 +25,7 @@ namespace VontaGenta.Controllers
             // This action is often redirected to with status messages and should maintain that data.
             var existingStatus = GetStatus();
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _clientsService.GetClientsForOrg(activeOrg.ID, user.Id, ct);
+            var dto = await _clientsService.GetClientsForOrg(ActiveOrg.ID, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -66,16 +54,7 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _clientsService.GetClientAndRelatedFields(activeOrg.ID, id.Value, ct);
+            var dto = await _clientsService.GetClientAndRelatedFields(ActiveOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -91,18 +70,9 @@ namespace VontaGenta.Controllers
         }
 
         // GET: Clients/Create
-        public async Task<IActionResult> Create(CancellationToken ct)
+        public IActionResult Create()
         {
             var vm = new ClientFormViewModel();
-
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
 
             return View(vm);
         }
@@ -112,15 +82,6 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(ClientFormViewModel vm, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
             if (!ModelState.IsValid)
             {
                 return View(vm);
@@ -130,13 +91,13 @@ namespace VontaGenta.Controllers
             {
                 var client = new Client
                 {
-                    AppUserID = user.Id,
-                    OrgID = activeOrg.ID
+                    AppUserID = CurrentUser.Id,
+                    OrgID = ActiveOrg.ID
                 };
 
                 vm.MapTo(client);
 
-                var dto = await _clientsService.SaveClient(activeOrg.ID, client, user.Id, ct);
+                var dto = await _clientsService.SaveClient(ActiveOrg.ID, client, CurrentUser.Id, ct);
 
                 if (!dto.IsSuccess)
                 {
@@ -164,16 +125,7 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _clientsService.GetClientAndRelatedFields(activeOrg.ID, id.Value, ct);
+            var dto = await _clientsService.GetClientAndRelatedFields(ActiveOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -193,15 +145,6 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(int id, ClientFormViewModel vm, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
             if (!ModelState.IsValid)
             {
                 return View(vm);
@@ -213,7 +156,7 @@ namespace VontaGenta.Controllers
 
                 vm.MapTo(editedClient);
 
-                var dto = await _clientsService.UpdateClient(activeOrg.ID, editedClient, user.Id, ct);
+                var dto = await _clientsService.UpdateClient(ActiveOrg.ID, editedClient, CurrentUser.Id, ct);
 
                 if (!dto.IsSuccess)
                 {
@@ -241,16 +184,7 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
-            var dto = await _clientsService.GetClientAndRelatedFields(activeOrg.ID, id.Value, ct);
+            var dto = await _clientsService.GetClientAndRelatedFields(ActiveOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
             {
@@ -270,18 +204,9 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(int id, CancellationToken ct)
         {
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
             try
             {
-                var dto = await _clientsService.DeleteClient(activeOrg.ID, id, user.Id, ct);
+                var dto = await _clientsService.DeleteClient(ActiveOrg.ID, id, CurrentUser.Id, ct);
 
                 if (!dto.IsSuccess)
                 {
