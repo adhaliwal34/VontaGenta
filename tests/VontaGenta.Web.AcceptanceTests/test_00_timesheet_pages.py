@@ -326,6 +326,19 @@ def test_create_timesheet_is_saved_in_active_org(user_driver, app_url, seeded_da
     assert row == (seeded_data.org_id, seeded_data.user_id)
 
 
+@pytest.mark.requiresDb
+@pytest.mark.parametrize("action", ["Create", "Edit"])
+def test_timesheet_ending_before_it_starts_shows_an_error(user_driver, app_url, seeded_data, test_db, action):
+    path = "/Timesheets/Create" if action == "Create" else f"/Timesheets/Edit/{seeded_data.timesheet_id}"
+    name = f"pytest {action} ending before it starts"
+    fields = valid_form_fields(seeded_data, name) | {"TimeStart": "09:00", "TimeEnd": "08:00"}
+    result = post_from_browser(user_driver, app_url, path, fields)
+
+    assert urlsplit(result["url"]).path == path, result["url"]
+    assert "End time cannot be less than the start time." in result["text"]
+    assert count_timesheets_named(test_db, name) == 0
+
+
 # --- Row level security: a timesheet in another of the user's orgs ---
 
 @pytest.mark.requiresDb

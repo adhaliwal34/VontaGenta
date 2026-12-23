@@ -1,4 +1,5 @@
 using System.Data;
+using Npgsql;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 
@@ -6,6 +7,8 @@ namespace VontaGenta.Services
 {
     public class RevenuesService : IRevenuesService
     {
+        private const string ParentNotFoundMessage = "Error: Project or currency not found";
+
         private readonly IAppTimeZonesService _appTimeZonesService;
         private readonly IUnitOfWork _unitOfWork;
         private readonly ILogger<RevenuesService> _logger;
@@ -33,18 +36,23 @@ namespace VontaGenta.Services
                 dto.AppDate = new DateTime(todayUserTz.Year, todayUserTz.Month, todayUserTz.Day, 0, 0, 0);
             }
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // The user's own revenues on the date.
                 dto.List = await _unitOfWork.Revenues.GetRevenuesForOrgAndUser(activeOrgId, userId, dto.AppDate.Value, ct);
                 await _unitOfWork.CommitAsync(ct);
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
-                _logger.LogError(ex, "Error getting revenues");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting revenues for user {UserId} in org {OrgId}", userId, activeOrgId);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on getting revenues";
             }
 
@@ -61,10 +69,10 @@ namespace VontaGenta.Services
                 return dto;
             }
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // RLS hides revenues outside the active org, so they come back as not found.
                 var revenue = await _unitOfWork.Revenues.GetRevenueAndRelatedFields(id.Value, ct);
                 await _unitOfWork.CommitAsync(ct);
@@ -78,10 +86,15 @@ namespace VontaGenta.Services
 
                 dto.Revenue = revenue;
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+            catch (Exception ex)
+            {
                 _logger.LogError(ex, "Error getting revenue {RevenueId}", id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on getting revenue";
             }
 
@@ -90,28 +103,17 @@ namespace VontaGenta.Services
 
         public GetRevenueDTO GetNewRevenue(string userId, string timeZoneId, DateTime? appDate)
         {
-            Revenue revenue;
+            var revenue = new Revenue { AppUserID = userId };
 
-            try
+            if (appDate != null)
             {
-                revenue = new Revenue();
-
-                revenue.AppUserID = userId;
-
-                if (appDate != null)
-                {
-                    revenue.EntryDate = appDate.Value;
-                }
-                else
-                {
-                    var todayUserTz = _appTimeZonesService.ConvertFromUtcToTimeZone(timeZoneId, DateTime.UtcNow);
-                    // Use midnight on date. Not interested in time.
-                    revenue.EntryDate = new DateTime(todayUserTz.Year, todayUserTz.Month, todayUserTz.Day, 0, 0, 0);
-                }
+                revenue.EntryDate = appDate.Value;
             }
-            catch (Exception ex)
+            else
             {
-                return new GetRevenueDTO { AppError = ex.Message };
+                var todayUserTz = _appTimeZonesService.ConvertFromUtcToTimeZone(timeZoneId, DateTime.UtcNow);
+                // Use midnight on date. Not interested in time.
+                revenue.EntryDate = new DateTime(todayUserTz.Year, todayUserTz.Month, todayUserTz.Day, 0, 0, 0);
             }
 
             return new GetRevenueDTO { Revenue = revenue };
@@ -136,9 +138,10 @@ namespace VontaGenta.Services
 
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // 0 if the project isn't in the active org.
-                var savedId = await _unitOfWork.ExecuteInTransactionAsync(activeOrgId,
-                    () => _unitOfWork.Revenues.SaveRevenue(revenue, ct), ct: ct);
+                var savedId = await _unitOfWork.Revenues.SaveRevenue(revenue, ct);
 
                 if (savedId > 0)
                 {
@@ -148,14 +151,25 @@ namespace VontaGenta.Services
                 else
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    dto.AppError = "Save failed";
+                    dto.AppError = ParentNotFoundMessage;
                 }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            {
+                // The currency doesn't exist. A missing project inserts nothing instead.
+                _logger.LogWarning(ex, "Revenue for user {UserId} refers to a missing currency {CurrencyId}", userId, revenue.CurrencyID);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                dto.AppError = ParentNotFoundMessage;
             }
             catch (Exception ex)
             {
-                // No-op if ExecuteInTransactionAsync or CommitAsync already ended the transaction.
+                _logger.LogError(ex, "Error saving revenue for user {UserId}", userId);
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
-                _logger.LogError(ex, "Error saving revenue");
                 dto.AppError = "Error on save";
             }
 
@@ -176,10 +190,10 @@ namespace VontaGenta.Services
                 return dto;
             }
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // RLS hides revenues outside the active org, so they come back as not found.
                 var storedRevenue = await _unitOfWork.Revenues.GetRevenue(updatedRevenue.ID, ct);
 
@@ -191,8 +205,7 @@ namespace VontaGenta.Services
                     return dto;
                 }
 
-                // The update never changes the user or org. 0 if the new project isn't in
-                // the revenue's org (composite FK).
+                // The update never changes the user or org.
                 var affectedRows = await _unitOfWork.Revenues.UpdateRevenue(updatedRevenue, ct);
 
                 if (affectedRows > 0)
@@ -203,13 +216,25 @@ namespace VontaGenta.Services
                 else
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    dto.AppError = "Update failed";
+                    dto.AppError = "Error: Not found";
                 }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            {
+                // The currency doesn't exist, or the project doesn't exist or is in another org.
+                _logger.LogWarning(ex, "Revenue {RevenueId} can't be updated because its project or currency is missing", updatedRevenue.ID);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                dto.AppError = ParentNotFoundMessage;
             }
             catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 _logger.LogError(ex, "Error updating revenue {RevenueId}", updatedRevenue.ID);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on update";
             }
 
@@ -227,10 +252,10 @@ namespace VontaGenta.Services
                 return dto;
             }
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // RLS hides revenues outside the active org, so they come back as not found.
                 var revenue = await _unitOfWork.Revenues.GetRevenue(id.Value, ct);
 
@@ -252,13 +277,18 @@ namespace VontaGenta.Services
                 else
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    dto.AppError = "Failed to delete item. There might be existing data associated to this item which is blocking the deletion.";
+                    dto.AppError = "Error: Not found";
                 }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
             }
             catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 _logger.LogError(ex, "Error deleting revenue {RevenueId}", id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on delete";
             }
 
