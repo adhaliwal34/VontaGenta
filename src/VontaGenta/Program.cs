@@ -98,6 +98,21 @@ app.MapControllerRoute(
     pattern: "{controller=Home}/{action=Index}/{id?}");
 app.MapRazorPages();
 
-Console.WriteLine("Running app now...");
+// Logging is set to errors only, which hides the usual "Now listening on" message, so show the
+// addresses in the terminal. This isn't logged, and isn't shown when the output is redirected,
+// as it is by the browser tests.
+if (!Console.IsOutputRedirected)
+{
+    app.Lifetime.ApplicationStarted.Register(() =>
+    {
+        foreach (var url in app.Urls)
+        {
+            // An endpoint with a host name, such as https://example.com:7172, listens on every
+            // network interface and shows as https://[::]:7172, which a browser can't open.
+            var browsableUrl = url.Replace("://[::]:", "://localhost:").Replace("://0.0.0.0:", "://localhost:");
+            Console.WriteLine($"Running app now on {browsableUrl}");
+        }
+    });
+}
 
 app.Run();
