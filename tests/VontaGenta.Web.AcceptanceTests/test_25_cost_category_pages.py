@@ -236,6 +236,18 @@ def test_delete_cost_category_logged_in_user(user_driver, app_url, test_db):
     assert name not in list_page_names(user_driver)
     assert get_category_name(test_db, category_id) is None
 
+@pytest.mark.requiresDb
+def test_cost_category_with_a_cost_entry_is_not_deleted(user_driver, app_url, test_db, seeded_data):
+    category_id = seeded_data.cost_category_id
+    name = get_category_name(test_db, category_id)
+    user_driver.get(f"{app_url}/CostCategories/Delete/{category_id}")
+
+    wait = WebDriverWait(user_driver, timeout=10)
+    wait.until(EC.element_to_be_clickable((By.XPATH, "//input[@type='submit']"))).click()
+
+    wait_for_message(user_driver, "Failed to delete item. There might be existing data")
+    assert get_category_name(test_db, category_id) == name
+
 
 # --- Row level security: a cost category in another of the user's orgs ---
 

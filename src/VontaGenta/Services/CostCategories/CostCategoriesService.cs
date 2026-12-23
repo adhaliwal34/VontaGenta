@@ -1,4 +1,5 @@
 using System.Data;
+using Npgsql;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Mapping;
@@ -20,17 +21,22 @@ namespace VontaGenta.Services
         {
             var dto = new GetCategoriesDTO();
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 dto.List = await _unitOfWork.CostCategories.GetCategoriesForOrg(activeOrgId, ct);
                 await _unitOfWork.CommitAsync(ct);
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
-                _logger.LogError(ex, "Error getting cost categories");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting cost categories for org {OrgId}", activeOrgId);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on getting categories";
             }
 
@@ -41,10 +47,10 @@ namespace VontaGenta.Services
         {
             var dto = new GetCategoryDTO();
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // RLS hides categories outside the active org, so they come back as not found.
                 dto.Category = await _unitOfWork.CostCategories.GetCategory(id, ct);
                 await _unitOfWork.CommitAsync(ct);
@@ -54,10 +60,15 @@ namespace VontaGenta.Services
                     dto.AppError = "Error: Not found";
                 }
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+            catch (Exception ex)
+            {
                 _logger.LogError(ex, "Error getting cost category {CategoryId}", id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on getting category";
             }
 
@@ -76,9 +87,10 @@ namespace VontaGenta.Services
 
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // The RLS policy rejects a category whose orgid isn't the active org.
-                var affectedRows = await _unitOfWork.ExecuteInTransactionAsync(activeOrgId,
-                    () => _unitOfWork.CostCategories.SaveCategory(category, ct), ct: ct);
+                var affectedRows = await _unitOfWork.CostCategories.SaveCategory(category, ct);
 
                 if (affectedRows > 0)
                 {
@@ -91,11 +103,15 @@ namespace VontaGenta.Services
                     dto.AppError = "Save failed";
                 }
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
             catch (Exception ex)
             {
-                // No-op if ExecuteInTransactionAsync or CommitAsync already ended the transaction.
+                _logger.LogError(ex, "Error saving cost category for user {UserId}", userId);
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
-                _logger.LogError(ex, "Error saving cost category");
                 dto.AppError = "Error on save";
             }
 
@@ -106,10 +122,10 @@ namespace VontaGenta.Services
         {
             var dto = new UpdateCategoryDTO();
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // RLS hides categories outside the active org, so they come back as not found.
                 // Any member of the active org can edit its cost categories.
                 var storedCategory = await _unitOfWork.CostCategories.GetCategory(category.ID, ct);
@@ -133,13 +149,18 @@ namespace VontaGenta.Services
                 else
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    dto.AppError = "Update failed";
+                    dto.AppError = "Error: Not found";
                 }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
             }
             catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 _logger.LogError(ex, "Error updating cost category {CategoryId}", category.ID);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error: Error on update";
             }
 
@@ -150,10 +171,10 @@ namespace VontaGenta.Services
         {
             var dto = new DeleteCategoryDTO();
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // RLS hides categories outside the active org, so they come back as not found.
                 // Any member of the active org can delete its cost categories.
                 var category = await _unitOfWork.CostCategories.GetCategory(id, ct);
@@ -175,13 +196,26 @@ namespace VontaGenta.Services
                 else
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    dto.AppError = "Failed to delete item. There might be existing data associated to this item which is blocking the deletion.";
+                    dto.AppError = "Error: Not found";
                 }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+            catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.RestrictViolation or PostgresErrorCodes.ForeignKeyViolation)
+            {
+                // Postgres 18 reports a delete blocked by ON DELETE RESTRICT as a restrict violation.
+                // Earlier versions report a foreign key violation.
+                _logger.LogWarning(ex, "Cost category {CategoryId} can't be deleted because other data refers to it", id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                dto.AppError = "Failed to delete item. There might be existing data associated to this item which is blocking the deletion.";
             }
             catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 _logger.LogError(ex, "Error deleting cost category {CategoryId}", id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error: Error on delete";
             }
 
