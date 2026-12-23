@@ -124,7 +124,7 @@ namespace VontaGenta.Tests
 
             var dto = await _service.DeleteOrg(OrgId, UserId, CancellationToken.None);
 
-            Assert.Equal("Failed to delete the org. Existing data or unanswered invites might be blocking the deletion.", dto.AppError);
+            Assert.Equal("Failed to delete the org. Existing data might be blocking the deletion.", dto.AppError);
             VerifyLogged(LogLevel.Warning, exception);
             VerifyRolledBack();
         }
