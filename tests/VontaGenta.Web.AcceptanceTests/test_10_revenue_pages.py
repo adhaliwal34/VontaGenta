@@ -25,6 +25,10 @@ from db_data_management import create_org_membership, insert_returning_id
 
 OTHER_ORG_REVENUE_DESCRIPTION = "Other org revenue"
 ADMIN_REVENUE_DESCRIPTION = "Admin's revenue"
+PARENT_NOT_FOUND_MESSAGE = "Error: Project or currency not found"
+
+# Too high for any record in the throwaway database. 0 means no project was chosen.
+MISSING_ID = 999999999
 
 
 @dataclass(frozen=True)
@@ -339,6 +343,19 @@ def test_revenue_without_a_project_shows_an_error(user_driver, app_url, seeded_d
     assert "A project must be set." in result["text"]
     assert count_revenues_described(test_db, description) == 0
 
+@pytest.mark.requiresDb
+@pytest.mark.parametrize("action", ["Create", "Edit"])
+@pytest.mark.parametrize("field", ["ProjectID", "CurrencyID"])
+def test_revenue_with_a_missing_project_or_currency_is_not_saved(
+        user_driver, app_url, seeded_data, test_db, action, field):
+    path = "/Revenues/Create" if action == "Create" else f"/Revenues/Edit/{seeded_data.revenue_id}"
+    description = f"pytest {action} with missing {field}"
+    fields = valid_form_fields(test_db, seeded_data, description) | {field: str(MISSING_ID)}
+    result = post_from_browser(user_driver, app_url, path, fields)
+
+    assert PARENT_NOT_FOUND_MESSAGE in result["text"]
+    assert count_revenues_described(test_db, description) == 0
+
 
 # --- Row level security: a revenue in another of the user's orgs ---
 
@@ -383,7 +400,7 @@ def test_create_post_with_other_org_project_is_rejected(user_driver, app_url, se
     fields = valid_form_fields(test_db, seeded_data, description, project_id=rls_revenues.other_org_project_id)
     result = post_from_browser(user_driver, app_url, "/Revenues/Create", fields)
 
-    assert "Save failed" in result["text"]
+    assert PARENT_NOT_FOUND_MESSAGE in result["text"]
     assert count_revenues_described(test_db, description) == 0
 
 @pytest.mark.requiresDb
@@ -395,7 +412,7 @@ def test_edit_post_moving_revenue_to_other_org_project_is_rejected(user_driver, 
                                project_id=rls_revenues.other_org_project_id)
     result = post_from_browser(user_driver, app_url, f"/Revenues/Edit/{revenue_id}", fields)
 
-    assert "Update failed" in result["text"]
+    assert PARENT_NOT_FOUND_MESSAGE in result["text"]
     assert get_revenue(test_db, revenue_id) == before
 
 

@@ -41,8 +41,6 @@ namespace VontaGenta.Controllers
             if (!dto.IsSuccess)
             {
                 SetError(dto.AppError);
-                // TODO test this. Can error be displayed too?
-                return StatusCode(500);
             }
 
             vm.FilterByDate = dto.AppDate;
