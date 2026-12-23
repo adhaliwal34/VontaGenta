@@ -70,9 +70,7 @@ namespace VontaGenta.Controllers
                 vm.OrgsJoined.Add(item.ToDetailsViewModel());
             }
 
-            // Don't hide the result of the action that redirected here, such as declining an invite.
-            // The reminder shows again on the next visit.
-            if (!dto.ListHasActiveOrg && TempData.Peek("StatusMessage") == null)
+            if (!dto.ListHasActiveOrg)
             {
                 SetStatus("An Organisation must be set as active before proceeding");
             }

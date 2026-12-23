@@ -25,6 +25,7 @@ from db_data_management import create_org_membership, insert_returning_id
 
 INVITING_ORG_NAME = "Inviting org"
 DECLINED_MESSAGE = "Invite ignored. The inviter was not informed."
+NO_ACTIVE_ORG_MESSAGE = "An Organisation must be set as active before proceeding"
 NOT_FOUND_MESSAGE = "Invite not found"
 
 # Serial IDs start at 1, so no invite has this ID
@@ -99,6 +100,9 @@ class TestDeclineInviteWithoutActiveOrg:
 
         wait_for_message(driver, DECLINED_MESSAGE)
         assert_on_orgs_index(driver)
+        # The result of declining comes first, then the reminder that the orgs page adds
+        alerts = driver.find_elements(By.CSS_SELECTOR, ".alert-success")
+        assert [alert.text.strip() for alert in alerts] == [DECLINED_MESSAGE, NO_ACTIVE_ORG_MESSAGE]
         assert not invite_exists(test_db, org_invites.invite_to_user_id)
 
     @pytest.mark.parametrize("invite", ["someone_else", "missing"])
