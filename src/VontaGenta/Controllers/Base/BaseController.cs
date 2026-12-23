@@ -7,7 +7,7 @@ using VontaGenta.ViewHelpers;
 
 namespace VontaGenta.Controllers
 {
-    public class BaseController : Controller
+    public abstract class BaseController : Controller
     {
 
         private readonly IUserOrgsService _userOrgsService;
