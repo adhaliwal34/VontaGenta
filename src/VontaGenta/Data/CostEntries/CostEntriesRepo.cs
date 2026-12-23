@@ -16,158 +16,126 @@ namespace VontaGenta.Data
         // Includes cost entries made by other users in the org.
         public async Task<int> GetTotalCountCostEntriesForOrg(int activeOrgId, int year, int month, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
-            try
-            {
-                var tran = tx ?? Transaction;
+            var tran = tx ?? Transaction;
 
-                var parameters = new { OrgId = activeOrgId, Year = year, Month = month };
-                var sql = @"SELECT
-                        Count(*)
-                        FROM costentries
-                        WHERE costentries.orgid = @OrgId
-                            AND EXTRACT(YEAR FROM costentries.entrydate) = @Year
-                            AND EXTRACT(MONTH FROM costentries.entrydate) = @Month;";
+            var parameters = new { OrgId = activeOrgId, Year = year, Month = month };
+            var sql = @"SELECT
+                    Count(*)
+                    FROM costentries
+                    WHERE costentries.orgid = @OrgId
+                        AND EXTRACT(YEAR FROM costentries.entrydate) = @Year
+                        AND EXTRACT(MONTH FROM costentries.entrydate) = @Month;";
 
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct,
-                    transaction: tran
-                );
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct,
+                transaction: tran
+            );
 
-                return await Connection.QuerySingleAsync<int>(command);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                throw;
-            }
+            return await Connection.QuerySingleAsync<int>(command);
         }
 
         // Includes cost entries made by other users in the org.
         // Gets related fields too
         public async Task<List<CostEntry>> GetCostEntriesForOrg(int activeOrgId, int year, int month, int page, int itemsPerPage, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
-            try
+            var tran = tx ?? Transaction;
+
+            var parameters = new { OrgId = activeOrgId, Year = year, Month = month, Limit = itemsPerPage, Offset = (page - 1) * itemsPerPage };
+            var sql = @"SELECT
+                    costentries.*
+                    ,aspnetusers.*
+                    ,costcategories.*
+                    ,currencies.*
+                    ,projects.*
+                    FROM costentries
+                    INNER JOIN aspnetusers ON aspnetusers.id = costentries.appuserid
+                    INNER JOIN costcategories ON costcategories.id = costentries.categoryid
+                    INNER JOIN currencies ON currencies.id = costentries.currencyid
+                    INNER JOIN projects ON projects.id = costentries.projectid
+                    WHERE costentries.orgid = @OrgId
+                        AND EXTRACT(YEAR FROM costentries.entrydate) = @Year
+                        AND EXTRACT(MONTH FROM costentries.entrydate) = @Month
+                    ORDER BY costentries.entrydate
+                    LIMIT @Limit OFFSET @Offset;";
+
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct,
+                transaction: tran
+            );
+
+            return (await Connection.QueryAsync<CostEntry, AppUser, Category, Currency, Project, CostEntry>(command, (costEntry, appUser, category, currency, project) =>
             {
-                var tran = tx ?? Transaction;
-
-                var parameters = new { OrgId = activeOrgId, Year = year, Month = month, Limit = itemsPerPage, Offset = (page - 1) * itemsPerPage };
-                var sql = @"SELECT
-                        costentries.*
-                        ,aspnetusers.*
-                        ,costcategories.*
-                        ,currencies.*
-                        ,projects.*
-                        FROM costentries
-                        INNER JOIN aspnetusers ON aspnetusers.id = costentries.appuserid
-                        INNER JOIN costcategories ON costcategories.id = costentries.categoryid
-                        INNER JOIN currencies ON currencies.id = costentries.currencyid
-                        INNER JOIN projects ON projects.id = costentries.projectid
-                        WHERE costentries.orgid = @OrgId
-                            AND EXTRACT(YEAR FROM costentries.entrydate) = @Year
-                            AND EXTRACT(MONTH FROM costentries.entrydate) = @Month
-                        ORDER BY costentries.entrydate
-                        LIMIT @Limit OFFSET @Offset;";
-
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct,
-                    transaction: tran
-                );
-
-                return (await Connection.QueryAsync<CostEntry, AppUser, Category, Currency, Project, CostEntry>(command, (costEntry, appUser, category, currency, project) =>
-                {
-                    costEntry.Category = category;
-                    costEntry.Project = project;
-                    costEntry.User = appUser;
-                    costEntry.Currency = currency;
-                    return costEntry;
-                })).ToList();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                throw;
-            }
+                costEntry.Category = category;
+                costEntry.Project = project;
+                costEntry.User = appUser;
+                costEntry.Currency = currency;
+                return costEntry;
+            })).ToList();
         }
 
         public async Task<CostEntry?> GetCostEntry(int id, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
-            try
-            {
-                var tran = tx ?? Transaction;
+            var tran = tx ?? Transaction;
 
-                var parameters = new { Id = id };
-                var sql = @"SELECT
-                        costentries.*
-                        FROM costentries
-                        WHERE costentries.id = @Id;";
+            var parameters = new { Id = id };
+            var sql = @"SELECT
+                    costentries.*
+                    FROM costentries
+                    WHERE costentries.id = @Id;";
 
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct,
-                    transaction: tran
-                );
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct,
+                transaction: tran
+            );
 
-                return (await Connection.QueryAsync<CostEntry>(command)).FirstOrDefault();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                throw;
-            }
+            return (await Connection.QueryAsync<CostEntry>(command)).FirstOrDefault();
         }
 
         public async Task<CostEntry?> GetCostEntryAndRelatedFields(int id, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
-            try
+            var tran = tx ?? Transaction;
+
+            var parameters = new { Id = id };
+            var sql = @"SELECT
+                    costentries.*
+                    ,aspnetusers.*
+                    ,projects.*
+                    ,clients.*
+                    ,orgs.*
+                    ,costcategories.*
+                    ,currencies.*
+                    FROM costentries
+                    INNER JOIN aspnetusers ON aspnetusers.id = costentries.appuserid
+                    INNER JOIN projects ON projects.id = costentries.projectid
+                    INNER JOIN clients ON clients.id = projects.clientid
+                    INNER JOIN orgs ON orgs.id = costentries.orgid
+                    INNER JOIN costcategories ON costcategories.id = costentries.categoryid
+                    INNER JOIN currencies ON currencies.id = costentries.currencyid
+                    WHERE costentries.id = @Id;";
+
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct,
+                transaction: tran
+            );
+
+            return (await Connection.QueryAsync<CostEntry, AppUser, Project, Client, Org, Category, Currency, CostEntry>(command, (costEntry, appUser, project, client, org, category, currency) =>
             {
-                var tran = tx ?? Transaction;
-
-                var parameters = new { Id = id };
-                var sql = @"SELECT
-                        costentries.*
-                        ,aspnetusers.*
-                        ,projects.*
-                        ,clients.*
-                        ,orgs.*
-                        ,costcategories.*
-                        ,currencies.*
-                        FROM costentries
-                        INNER JOIN aspnetusers ON aspnetusers.id = costentries.appuserid
-                        INNER JOIN projects ON projects.id = costentries.projectid
-                        INNER JOIN clients ON clients.id = projects.clientid
-                        INNER JOIN orgs ON orgs.id = costentries.orgid
-                        INNER JOIN costcategories ON costcategories.id = costentries.categoryid
-                        INNER JOIN currencies ON currencies.id = costentries.currencyid
-                        WHERE costentries.id = @Id;";
-
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct,
-                    transaction: tran
-                );
-
-                return (await Connection.QueryAsync<CostEntry, AppUser, Project, Client, Org, Category, Currency, CostEntry>(command, (costEntry, appUser, project, client, org, category, currency) =>
-                {
-                    costEntry.Category = category;
-                    client.Org = org;
-                    project.Client = client;
-                    costEntry.Project = project;
-                    costEntry.User = appUser;
-                    costEntry.Currency = currency;
-                    return costEntry;
-                })).FirstOrDefault();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                throw;
-            }
+                costEntry.Category = category;
+                client.Org = org;
+                project.Client = client;
+                costEntry.Project = project;
+                costEntry.User = appUser;
+                costEntry.Currency = currency;
+                return costEntry;
+            })).FirstOrDefault();
         }
 
         // Returns the new ID, or 0 if the project or category isn't in the active org.
@@ -207,37 +175,29 @@ namespace VontaGenta.Data
                 return 0;
             }
 
-            try
-            {
-                var tran = tx ?? Transaction;
+            var tran = tx ?? Transaction;
 
-                // AppUser and org are not modifiable. The composite FKs reject a project
-                // or category from another org.
-                var parameters = new { costEntry.ID, costEntry.EntryDate, costEntry.Name, costEntry.Description, costEntry.CategoryID, costEntry.ProjectID, costEntry.Amount, costEntry.CurrencyID };
-                var sql = @"UPDATE costentries
-                            SET entrydate = @EntryDate
-                            ,name = @Name
-                            ,description = @Description
-                            ,categoryid = @CategoryID
-                            ,projectid = @ProjectID
-                            ,amount = @Amount
-                            ,currencyid = @CurrencyID
-                            WHERE costentries.id = @ID;";
+            // AppUser and org are not modifiable. The composite FKs reject a project
+            // or category from another org.
+            var parameters = new { costEntry.ID, costEntry.EntryDate, costEntry.Name, costEntry.Description, costEntry.CategoryID, costEntry.ProjectID, costEntry.Amount, costEntry.CurrencyID };
+            var sql = @"UPDATE costentries
+                        SET entrydate = @EntryDate
+                        ,name = @Name
+                        ,description = @Description
+                        ,categoryid = @CategoryID
+                        ,projectid = @ProjectID
+                        ,amount = @Amount
+                        ,currencyid = @CurrencyID
+                        WHERE costentries.id = @ID;";
 
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct,
-                    transaction: tran
-                );
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct,
+                transaction: tran
+            );
 
-                return await Connection.ExecuteAsync(command);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return 0;
-            }
+            return await Connection.ExecuteAsync(command);
         }
 
         public async Task<int> DeleteCostEntry(CostEntry costEntry, CancellationToken ct, NpgsqlTransaction? tx = null)
@@ -247,27 +207,19 @@ namespace VontaGenta.Data
                 return 0;
             }
 
-            try
-            {
-                var tran = tx ?? Transaction;
+            var tran = tx ?? Transaction;
 
-                var parameters = new { Id = costEntry.ID };
-                var sql = @"DELETE FROM costentries WHERE costentries.id = @Id;";
+            var parameters = new { Id = costEntry.ID };
+            var sql = @"DELETE FROM costentries WHERE costentries.id = @Id;";
 
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct,
-                    transaction: tran
-                );
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct,
+                transaction: tran
+            );
 
-                return await Connection.ExecuteAsync(command);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return 0;
-            }
+            return await Connection.ExecuteAsync(command);
         }
     }
 }

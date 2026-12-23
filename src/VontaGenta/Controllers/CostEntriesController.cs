@@ -248,24 +248,16 @@ namespace VontaGenta.Controllers
                 return View(vm);
             }
 
-            try
+            var editedCostEntry = new CostEntry { ID = id };
+
+            vm.MapTo(editedCostEntry);
+
+            var dto = await _costEntriesService.UpdateCostEntry(ActiveOrg.ID, editedCostEntry, CurrentUser.Id, ct);
+
+            if (!dto.IsSuccess)
             {
-                var editedCostEntry = new CostEntry { ID = id };
-
-                vm.MapTo(editedCostEntry);
-
-                var dto = await _costEntriesService.UpdateCostEntry(ActiveOrg.ID, editedCostEntry, CurrentUser.Id, ct);
-
-                if (!dto.IsSuccess)
-                {
-                    SetError(dto.AppError);
-                    return RedirectToAction(nameof(List), new { vm.Year, vm.Month, vm.Page, vm.ItemsPerPage });
-                }
-            }
-            catch (Exception)
-            {
-                // TODO log exception
-                return NotFound();
+                SetError(dto.AppError);
+                return RedirectToAction(nameof(List), new { vm.Year, vm.Month, vm.Page, vm.ItemsPerPage });
             }
 
             return RedirectToAction(nameof(List), new { vm.Year, vm.Month, vm.Page, vm.ItemsPerPage });

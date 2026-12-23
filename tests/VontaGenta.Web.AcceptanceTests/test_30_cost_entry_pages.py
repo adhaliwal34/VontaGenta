@@ -25,6 +25,10 @@ from db_data_management import create_org_membership, insert_returning_id
 
 OTHER_ORG_COST_ENTRY_NAME = "Other org cost entry"
 ADMIN_COST_ENTRY_NAME = "Admin's cost entry"
+PARENT_NOT_FOUND_MESSAGE = "Error: Project, category or currency not found"
+
+# Serial IDs start at 1, so no record has this ID
+MISSING_ID = 0
 
 
 @dataclass(frozen=True)
@@ -308,6 +312,21 @@ def test_delete_cost_entry_logged_in_user(user_driver, app_url, seeded_data, tes
     assert name not in list_page_names(user_driver)
     assert get_cost_entry_name(test_db, cost_entry_id) is None
 
+@pytest.mark.requiresDb
+@pytest.mark.parametrize("action", ["Create", "Edit"])
+@pytest.mark.parametrize("field", ["ProjectID", "CategoryID", "CurrencyID"])
+def test_cost_entry_with_a_missing_project_category_or_currency_is_not_saved(
+        user_driver, app_url, seeded_data, test_db, action, field):
+    path = "/CostEntries/Create" if action == "Create" else f"/CostEntries/Edit/{seeded_data.cost_entry_id}"
+    name = f"pytest {action} with missing {field}"
+    fields = valid_form_fields(seeded_data, name, currency_id=seeded_currency_id(test_db, seeded_data))
+    fields[field] = str(MISSING_ID)
+
+    result = post_from_browser(user_driver, app_url, path, fields)
+
+    assert PARENT_NOT_FOUND_MESSAGE in result["text"]
+    assert count_cost_entries_named(test_db, name) == 0
+
 
 # --- Row level security: a cost entry in another of the user's orgs ---
 
@@ -360,7 +379,7 @@ def test_create_post_with_other_org_project_or_category_is_rejected(user_driver,
         currency_id=seeded_currency_id(test_db, seeded_data))
     result = post_from_browser(user_driver, app_url, "/CostEntries/Create", fields)
 
-    assert "Save failed" in result["text"]
+    assert PARENT_NOT_FOUND_MESSAGE in result["text"]
     assert count_cost_entries_named(test_db, name) == 0
 
 @pytest.mark.requiresDb
@@ -377,7 +396,7 @@ def test_edit_post_moving_cost_entry_to_other_org_project_or_category_is_rejecte
     result = post_from_browser(user_driver, app_url, f"/CostEntries/Edit/{cost_entry_id}", fields)
 
     assert urlsplit(result["url"]).path == "/CostEntries/List", result["url"]
-    assert "Update failed" in result["text"]
+    assert PARENT_NOT_FOUND_MESSAGE in result["text"]
     assert get_cost_entry(test_db, cost_entry_id) == before
 
 
