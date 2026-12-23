@@ -107,6 +107,12 @@ namespace VontaGenta.Services
             try
             {
                 dto.OrgInvites = await _unitOfWork.OrgInvites.GetAllInvitesToUser(userId, ct);
+
+                // The repo logs a database error and returns null.
+                if (dto.OrgInvites == null)
+                {
+                    dto.AppError = "Error getting invites to orgs.";
+                }
             }
             catch
             {

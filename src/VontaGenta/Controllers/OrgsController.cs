@@ -56,7 +56,7 @@ namespace VontaGenta.Controllers
             }
             else
             {
-                SetError(dto.AppError);
+                SetError(orgInvitesDto.AppError);
                 // Continue execution. Not necessary to stop display of page.
             }
 
