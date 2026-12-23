@@ -51,7 +51,7 @@ The fixtures in [conftest.py](conftest.py) set everything up the first time a te
    - `ConnectionStrings__ApplicationDbContext`: the throwaway database and role
    - `Kestrel__Endpoints__Https__Url`: `https://127.0.0.1:<free port>`, so it doesn't clash with another running copy. If your settings define the `Https` endpoint, it keeps its certificate. Otherwise the ASP.NET development certificate is used. The certificate won't match `127.0.0.1`, so the browsers are set to accept it.
 
-   The app's output goes to `reports/app_<timestamp>.log`.
+   The app's output, which with error-only logging is just its errors, goes to `reports/app_<timestamp>.log`. If the app started and logged nothing, the file is deleted when the run ends.
 4. **Users.** Generates an email and random password for a normal user and an admin, and creates them with the app's `create-user` command. Gives the admin the `Administrator` role.
 5. **Data.** Creates an active org for each user (the admin needs one to open `/Admin`). In the normal user's org, inserts a client, project, cost category, cost entry, revenue and timesheet. Amounts use the `GBP` currency, looked up by code.
 6. **Tests.** Each browser logs in once with its generated credentials.

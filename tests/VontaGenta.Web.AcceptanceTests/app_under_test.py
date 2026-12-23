@@ -220,7 +220,10 @@ def running_app(app_dll, db, log_path):
     host name. The browsers and wait_for_app() accept it anyway.
     """
     url = f"https://127.0.0.1:{free_port()}"
+    started = False
 
+    # The log is written from the start, so it catches a startup failure that
+    # the app's own logging never sees, such as a bad setting or a port in use
     with app_working_dir() as work_dir, open(log_path, "w", encoding="utf-8") as log:
         process = subprocess.Popen(
             ["dotnet", str(app_dll), "--urls", url],
@@ -231,7 +234,8 @@ def running_app(app_dll, db, log_path):
         )
         try:
             wait_for_app(process, url, log_path)
-            print(f"\nApp running at {url}, log in {log_path}")
+            started = True
+            print(f"\nApp running at {url}, errors logged to {log_path}")
             yield url
         finally:
             process.terminate()
@@ -240,6 +244,11 @@ def running_app(app_dll, db, log_path):
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
+
+    # The app only logs errors, so an empty log means there were none
+    if started and log_path.stat().st_size == 0:
+        log_path.unlink()
+        print(f"\nThe app logged no errors, so {log_path.name} was deleted")
 
 
 def wait_for_app(process, url, log_path):
