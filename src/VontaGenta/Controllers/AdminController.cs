@@ -1,35 +1,17 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using VontaGenta.Data;
-using VontaGenta.Services;
+using VontaGenta.Filters;
 
 namespace VontaGenta.Controllers
 {
 
     [Authorize(Roles = "Administrator")]
+    [RequireActiveOrg]
     public class AdminController : BaseController
     {
-        private readonly IAppUserRepo _appUserRepo;
-
-        public AdminController(IUserOrgsService userOrgsService, IAppUserRepo appUserRepo)
-        : base(userOrgsService)
-        {
-            _appUserRepo = appUserRepo;
-        }
-
         // Currently this controller has no purpose
-        public async Task<IActionResult> Index(CancellationToken ct)
+        public IActionResult Index()
         {
-
-            var user = await _appUserRepo.GetAppUser(HttpContext.User) ?? throw new InvalidOperationException("Logged in user not found");
-
-            var activeOrg = await GetActiveOrgSetName(user.Id, ct);
-
-            if (activeOrg == null)
-            {
-                return RedirectToAction("Index", "Orgs", new { error = 1 });
-            }
-
             return View();
         }
     }
