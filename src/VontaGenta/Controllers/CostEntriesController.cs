@@ -260,6 +260,8 @@ namespace VontaGenta.Controllers
                 return RedirectToAction(nameof(List), new { vm.Year, vm.Month, vm.Page, vm.ItemsPerPage });
             }
 
+            SetStatus(dto.Status);
+
             return RedirectToAction(nameof(List), new { vm.Year, vm.Month, vm.Page, vm.ItemsPerPage });
         }
 
@@ -357,7 +359,7 @@ namespace VontaGenta.Controllers
 
             if (!getCategoriesDTO.IsSuccess)
             {
-                errors.AppendFormat(CultureInfo.InvariantCulture, "Error getting categories: {0}", getProjectsDTO.AppError);
+                errors.AppendFormat(CultureInfo.InvariantCulture, "Error getting categories: {0}", getCategoriesDTO.AppError);
             }
             else
             {

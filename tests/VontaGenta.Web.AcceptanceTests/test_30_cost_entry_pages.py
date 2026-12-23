@@ -120,11 +120,7 @@ def wait_for_list_page(driver):
 
 
 def wait_for_list_row(driver, name):
-    """Waits for the cost entries list to show a row for the named cost entry.
-
-    CostEntriesController doesn't show a status message after a successful
-    edit, so the tests check the list and the database instead.
-    """
+    """Waits for the cost entries list to show a row for the named cost entry."""
     WebDriverWait(driver, timeout=10).until(
         EC.visibility_of_element_located((By.XPATH, f"//td[contains(., \"{name}\")]"))
     )
@@ -295,6 +291,7 @@ def test_edit_cost_entry_logged_in_user(user_driver, app_url, seeded_data, test_
     new_name = 'pytest edited cost entry'
     submit_form(user_driver, f"{app_url}/CostEntries/Edit/{seeded_data.cost_entry_id}", new_name, seeded_data)
 
+    wait_for_message(user_driver, "Item updated")
     wait_for_list_row(user_driver, new_name)
 
     assert get_cost_entry_name(test_db, seeded_data.cost_entry_id) == new_name
