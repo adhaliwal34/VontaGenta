@@ -83,7 +83,7 @@ namespace VontaGenta.Controllers
 
         #region Select List Helpers
 
-        public bool SetCategoriesSelectList(IHasCategoriesSelectLists vm)
+        protected bool SetCategoriesSelectList(IHasCategoriesSelectLists vm)
         {
             var selectListHelpers = new SelectListHelpers();
 
@@ -98,7 +98,7 @@ namespace VontaGenta.Controllers
             return true;
         }
 
-        public bool SetProjectSelectList(IHasProjectsSelectLists vm)
+        protected bool SetProjectSelectList(IHasProjectsSelectLists vm)
         {
             var selectListHelpers = new SelectListHelpers();
 
@@ -113,7 +113,7 @@ namespace VontaGenta.Controllers
             return true;
         }
 
-        public bool SetCurrencySelectList(IHasCurrenciesSelectLists vm)
+        protected bool SetCurrencySelectList(IHasCurrenciesSelectLists vm)
         {
             var selectListHelpers = new SelectListHelpers();
 
@@ -128,7 +128,7 @@ namespace VontaGenta.Controllers
             return true;
         }
 
-        public bool SetClientSelectList(IHasClientsSelectLists vm)
+        protected bool SetClientSelectList(IHasClientsSelectLists vm)
         {
             var selectListHelpers = new SelectListHelpers();
 
