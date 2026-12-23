@@ -27,20 +27,11 @@ namespace VontaGenta.Controllers
         // GET: Projects
         public async Task<IActionResult> Index(ProjectIndexViewModel vm, CancellationToken ct)
         {
-            // This action is often redirected to with status messages and should maintain that data.
-            var existingStatus = GetStatus();
-
             var dto = await _projectsService.GetProjectsForOrg(ActiveOrg.ID, ct);
 
             if (!dto.IsSuccess)
             {
                 SetError($"{dto.AppError}");
-            }
-
-            if (existingStatus != null || dto.Status != null)
-            {
-                SetStatus($"{existingStatus} {dto.Status}");
-                // Don't redirect from here. No sensible place to redirect to.
             }
 
             foreach (var item in dto.List)

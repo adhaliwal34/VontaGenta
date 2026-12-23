@@ -36,15 +36,6 @@ namespace VontaGenta.Controllers
         // GET: Revenues
         public async Task<IActionResult> Index(RevenueIndexViewModel vm, CancellationToken ct)
         {
-            // This action is often redirected to with status messages and should maintain that data.
-            var existingStatus = GetStatus();
-
-            if (existingStatus != null)
-            {
-                SetStatus($"{existingStatus}");
-                // Don't redirect from here. No sensible place to redirect to.
-            }
-
             var dto = await _revenuesService.GetRevenues(ActiveOrg.ID, vm.FilterByDate, CurrentUser.TimeZone.ZoneId, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)

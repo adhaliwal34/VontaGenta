@@ -34,29 +34,9 @@ namespace VontaGenta.Controllers
             TempData["StatusMessage"] = message;
         }
 
-        protected string? GetStatus()
-        {
-            return (string?)TempData["StatusMessage"];
-        }
-
-        protected bool HasStatusMessage()
-        {
-            return (string?)TempData.Peek("StatusMessage") != null;
-        }
-
         protected void SetError(string message)
         {
             TempData["ErrorMessage"] = message;
-        }
-
-        protected string? GetError()
-        {
-            return (string?)TempData["ErrorMessage"];
-        }
-
-        protected bool HasErrorMessage()
-        {
-            return (string?)TempData.Peek("ErrorMessage") != null;
         }
 
         protected float GetSystemVersion(IConfiguration config)

@@ -33,15 +33,6 @@ namespace VontaGenta.Controllers
         // GET: Timesheets
         public async Task<IActionResult> Index(TimesheetIndexViewModel vm, CancellationToken ct)
         {
-            // This action is often redirected to with status messages and should maintain that data.
-            var existingStatus = GetStatus();
-
-            if (existingStatus != null)
-            {
-                SetStatus($"{existingStatus}");
-                // Don't redirect from here. No sensible place to redirect to.
-            }
-
             var dto = await _timesheetsService.GetTimesheets(ActiveOrg.ID, vm.FilterByDate, CurrentUser.TimeZone.ZoneId, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
