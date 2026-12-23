@@ -34,7 +34,9 @@ namespace VontaGenta.Filters
             var userOrgsService = httpContext.RequestServices.GetRequiredService<IUserOrgsService>();
 
             // Loads the user's time zone too, which the Revenues and Timesheets pages need.
-            var user = await appUserRepo.GetAppUserAndRelatedFields(httpContext.User.Identity?.Name)
+            // A database error isn't caught here or in GetActiveOrg. No page can do anything useful without
+            // the user, so they get the error page and ASP.NET Core logs the exception.
+            var user = await appUserRepo.GetAppUserAndRelatedFields(httpContext.User.Identity?.Name, httpContext.RequestAborted)
                 ?? throw new InvalidOperationException("Logged in user not found");
 
             var activeOrgDto = await userOrgsService.GetActiveOrg(user.Id, httpContext.RequestAborted);
