@@ -327,6 +327,19 @@ def test_create_revenue_is_saved_in_active_org(user_driver, app_url, seeded_data
     assert row == (seeded_data.org_id, seeded_data.user_id)
 
 
+@pytest.mark.requiresDb
+@pytest.mark.parametrize("action", ["Create", "Edit"])
+def test_revenue_without_a_project_shows_an_error(user_driver, app_url, seeded_data, test_db, action):
+    path = "/Revenues/Create" if action == "Create" else f"/Revenues/Edit/{seeded_data.revenue_id}"
+    description = f"pytest {action} without a project"
+    fields = valid_form_fields(test_db, seeded_data, description) | {"ProjectID": "0"}
+    result = post_from_browser(user_driver, app_url, path, fields)
+
+    assert urlsplit(result["url"]).path == path, result["url"]
+    assert "A project must be set." in result["text"]
+    assert count_revenues_described(test_db, description) == 0
+
+
 # --- Row level security: a revenue in another of the user's orgs ---
 
 @pytest.mark.requiresDb

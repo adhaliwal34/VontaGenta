@@ -196,6 +196,7 @@ namespace VontaGenta.Services
                 if (errors.Any())
                 {
                     dto.AppErrorList = errors.GetErrors();
+                    dto.AppError = "Error on save";
                     return dto;
                 }
 
