@@ -168,12 +168,25 @@ namespace VontaGenta.Data
 
             await Connection.ExecuteAsync(command);
 
+            // Delete all unanswered invites to the Org.
             var parameters2 = new { Id = org.ID };
-            var sql2 = "DELETE FROM orgs WHERE id = @Id;";
+            var sql2 = "DELETE FROM orginvites WHERE orgid = @Id;";
 
             command = new CommandDefinition(
                 sql2,
                 parameters2,
+                cancellationToken: ct,
+                transaction: tran
+            );
+
+            await Connection.ExecuteAsync(command);
+
+            var parameters3 = new { Id = org.ID };
+            var sql3 = "DELETE FROM orgs WHERE id = @Id;";
+
+            command = new CommandDefinition(
+                sql3,
+                parameters3,
                 cancellationToken: ct,
                 transaction: tran
             );
