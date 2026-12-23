@@ -19,13 +19,15 @@ namespace VontaGenta.Tests
             "HomeController.Privacy()",
             "HomeController.Error()",
 
-            // Where users without an active org are sent, so they can set one, create an org or accept an invite.
+            // Where users without an active org are sent, so they can set one, create an org, or accept or decline an invite.
             "OrgsController.Index(CancellationToken, Int32)",
             "OrgsController.SetActiveOrg(Int32, CancellationToken)",
             "OrgsController.Details(Int32?, CancellationToken)",
             "OrgsController.Create()",
             "OrgsController.Create(OrgFormViewModel, CancellationToken)",
             "OrgsController.AcceptInvite(Int32, CancellationToken)",
+            "OrgsController.DeleteInviteConfirmation(Int32, CancellationToken)",
+            "OrgsController.DeleteInvite(Int32, CancellationToken)",
         ];
 
         [Fact]

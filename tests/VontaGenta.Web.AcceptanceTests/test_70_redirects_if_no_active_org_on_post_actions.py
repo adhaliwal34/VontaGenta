@@ -5,8 +5,8 @@ inside the browser, so the login cookie is sent. The request carries only the
 antiforgery token. Every guarded action checks the active org before anything
 else, so an empty form is enough to reach the check.
 
-SetActiveOrg, Orgs/Create and AcceptInvite aren't listed: they must work
-without an active org.
+SetActiveOrg, Orgs/Create, AcceptInvite and DeleteInvite aren't listed: they
+must work without an active org.
 """
 
 from dataclasses import asdict
@@ -28,7 +28,6 @@ POST_ACTIONS = [
     "/Orgs/Edit/{org_id}",
     "/Orgs/Delete/{org_id}",
     "/Orgs/AddInvites/{org_id}",
-    "/Orgs/DeleteInvite/{org_id}",
     "/Orgs/Leave/{org_id}",
     "/Projects/Create",
     "/Projects/Edit/{project_id}",
