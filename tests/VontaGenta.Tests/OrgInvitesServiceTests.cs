@@ -107,6 +107,19 @@ namespace VontaGenta.Tests
             VerifyLogged(LogLevel.Error, exception);
         }
 
+        [Fact]
+        public async Task AddOrgInvitesLogsAndReturnsAnErrorWhenLoadingMembersThrows()
+        {
+            var exception = new InvalidOperationException("Database down");
+            _unitOfWork.Setup(u => u.UserOrgs.GetUsersInOrg(OrgId, It.IsAny<CancellationToken>()))
+                .ThrowsAsync(exception);
+
+            var dto = await _service.AddOrgInvites(OrgId, UserId, InvitedEmail, CancellationToken.None);
+
+            Assert.Equal("Error sending invites.", dto.AppError);
+            VerifyLogged(LogLevel.Error, exception);
+        }
+
         [Theory]
         [InlineData(PostgresErrorCodes.UniqueViolation, LogLevel.Warning, "Someone on the list has just been invited. Please try again.")]
         [InlineData(PostgresErrorCodes.ForeignKeyViolation, LogLevel.Error, "Error sending invites.")]

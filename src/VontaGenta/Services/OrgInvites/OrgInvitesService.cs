@@ -61,14 +61,14 @@ namespace VontaGenta.Services
                 }
 
                 // Get org members.
-                var orgMemberIds = (await _unitOfWork.UserOrgs.GetUsersInOrg(id, ct))?.Select(u => u.AppUserID).ToList();
+                var orgMemberIds = (await _unitOfWork.UserOrgs.GetUsersInOrg(id, ct)).Select(u => u.AppUserID).ToList();
 
                 foreach (var email in emailList)
                 {
                     var user = await _userManager.FindByEmailAsync(email);
 
                     // Only create an invite if the person is not already a member and an invite doesn't already exist.
-                    if (user != null && orgMemberIds != null && !orgMemberIds.Contains(user.Id) && !existingInvites.Any(i => i.ToUserID == user.Id))
+                    if (user != null && !orgMemberIds.Contains(user.Id) && !existingInvites.Any(i => i.ToUserID == user.Id))
                     {
                         orgInvites.Add(new OrgInvite { OrgID = id, ToUserID = user.Id });
                     }

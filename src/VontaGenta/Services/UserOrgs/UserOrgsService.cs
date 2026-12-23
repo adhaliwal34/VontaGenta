@@ -6,18 +6,31 @@ namespace VontaGenta.Services
     public class UserOrgsService : IUserOrgsService
     {
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ILogger<UserOrgsService> _logger;
 
-        public UserOrgsService(IUnitOfWork unitOfWork)
+        public UserOrgsService(IUnitOfWork unitOfWork, ILogger<UserOrgsService> logger)
         {
             _unitOfWork = unitOfWork;
+            _logger = logger;
         }
 
         public async Task<GetUserOrgsDTO> GetUsersInOrg(int orgId, CancellationToken ct)
         {
-            var dto = new GetUserOrgsDTO
+            var dto = new GetUserOrgsDTO();
+
+            try
             {
-                List = await _unitOfWork.UserOrgs.GetUsersInOrg(orgId, ct)
-            };
+                dto.List = await _unitOfWork.UserOrgs.GetUsersInOrg(orgId, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting users in org {OrgId}", orgId);
+                dto.AppError = "Error getting the members of the org.";
+            }
 
             return dto;
         }
@@ -26,14 +39,14 @@ namespace VontaGenta.Services
         {
             var dto = new LeaveOrgDTO();
 
-            if (!await _unitOfWork.UserOrgs.IsOrgMember(userId, orgId, ct))
-            {
-                dto.AppError = "Error: Not found";
-                return dto;
-            }
-
             try
             {
+                if (!await _unitOfWork.UserOrgs.IsOrgMember(userId, orgId, ct))
+                {
+                    dto.AppError = "Error: Not found";
+                    return dto;
+                }
+
                 await _unitOfWork.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
                 int affectedRows = await _unitOfWork.UserOrgs.LeaveOrg(userId, orgId, ct);
@@ -46,14 +59,19 @@ namespace VontaGenta.Services
                 else
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    dto.AppError = "Failed to leave. There might be existing data associated to this org which is blocking leaving.";
+                    dto.AppError = "Error: Not found";
                     return dto;
                 }
             }
-            catch (Exception)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
-                //TODO log error
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error leaving org {OrgId} for user {UserId}", orgId, userId);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on leaving org";
                 return dto;
             }
@@ -83,10 +101,15 @@ namespace VontaGenta.Services
                     return dto;
                 }
             }
-            catch (Exception)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
-                //TODO log error
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error setting active org {OrgId} for user {UserId}", orgId, userId);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on setting active org";
                 return dto;
             }
@@ -94,22 +117,18 @@ namespace VontaGenta.Services
             return dto;
         }
 
+        // A database error isn't caught here. No page that needs the active org can do anything
+        // useful without it, so the user gets the error page and ASP.NET Core logs the exception.
         public async Task<GetActiveOrgDTO> GetActiveOrg(string userId, CancellationToken ct)
         {
-            var dto = new GetActiveOrgDTO();
+            var dto = new GetActiveOrgDTO
+            {
+                Org = await _unitOfWork.UserOrgs.GetActiveOrg(userId, ct)
+            };
 
-            try
+            if (dto.Org == null)
             {
-                dto.Org = await _unitOfWork.UserOrgs.GetActiveOrg(userId, ct);
-                if (dto.Org == null)
-                {
-                    dto.AppError = "Active org not found";
-                }
-            }
-            catch
-            {
-                // TODO log error
-                dto.AppError = "Error getting active org";
+                dto.AppError = "Active org not found";
             }
 
             return dto;
