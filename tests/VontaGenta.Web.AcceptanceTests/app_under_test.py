@@ -12,6 +12,7 @@ import secrets
 import socket
 import ssl
 import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -39,6 +40,16 @@ def require_env(name):
 
 def project_dir():
     return REPO_ROOT / "src" / "VontaGenta"
+
+
+def app_working_dir():
+    """An empty folder to run the app in, deleted afterwards.
+
+    The app's file log has a relative path, so running it from the project
+    folder would add the test run's errors to your own logs/ folder. The
+    content root is set to the project folder instead, in app_environment().
+    """
+    return tempfile.TemporaryDirectory(prefix=NAME_PREFIX, ignore_cleanup_errors=True)
 
 
 @dataclass(frozen=True)
@@ -160,6 +171,9 @@ def app_environment(db, url=None):
     """
     env = os.environ.copy()
     env["ASPNETCORE_ENVIRONMENT"] = "Development"
+    # appsettings*.json and wwwroot are found in the project folder, as they are
+    # with dotnet run, while the process runs in app_working_dir()
+    env["ASPNETCORE_CONTENTROOT"] = str(project_dir())
     env["ConnectionStrings__ApplicationDbContext"] = db.app_connection_string()
     if url:
         # A Kestrel endpoint in appsettings takes priority over --urls, so set
@@ -175,15 +189,16 @@ def run_create_user(app_dll, db, email, password, first_names, last_name):
     # Blank time zone means Etc/UTC; the password is asked for twice.
     answers = [email, first_names, last_name, "", password, password]
 
-    result = subprocess.run(
-        ["dotnet", str(app_dll), "create-user"],
-        input="\n".join(answers) + "\n",
-        capture_output=True,
-        text=True,
-        cwd=project_dir(),
-        env=app_environment(db),
-        timeout=300,
-    )
+    with app_working_dir() as work_dir:
+        result = subprocess.run(
+            ["dotnet", str(app_dll), "create-user"],
+            input="\n".join(answers) + "\n",
+            capture_output=True,
+            text=True,
+            cwd=work_dir,
+            env=app_environment(db),
+            timeout=300,
+        )
     if result.returncode != 0:
         raise RuntimeError(
             f"create-user failed for {email} (exit code {result.returncode}).\n"
@@ -206,12 +221,10 @@ def running_app(app_dll, db, log_path):
     """
     url = f"https://127.0.0.1:{free_port()}"
 
-    with open(log_path, "w", encoding="utf-8") as log:
-        # The project folder is the content root, so appsettings*.json and
-        # wwwroot are found as they are with dotnet run.
+    with app_working_dir() as work_dir, open(log_path, "w", encoding="utf-8") as log:
         process = subprocess.Popen(
             ["dotnet", str(app_dll), "--urls", url],
-            cwd=project_dir(),
+            cwd=work_dir,
             env=app_environment(db, url),
             stdout=log,
             stderr=subprocess.STDOUT,

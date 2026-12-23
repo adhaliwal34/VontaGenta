@@ -47,7 +47,7 @@ The fixtures in [conftest.py](conftest.py) set everything up the first time a te
 
 1. **Build.** Builds `src/VontaGenta` into `.app-build/` in this folder, so the build doesn't clash with a copy of the app you're running from its normal `bin` folder.
 2. **Database.** As the superuser, creates a database named `vonta_test_<timestamp>_<random>` and loads the repo's `DatabaseSetup/vonta_genta_db_schema.sql` and `vonta_genta_db_seed.sql` into it. Also creates a login role, `vonta_test_app_<same suffix>`, with a random password and the same grants as `DatabaseSetup/03-app-user.sql`. The app connects as this role. It isn't a superuser and doesn't own the tables, so row level security applies as it does in production.
-3. **App.** Starts the built app from the project folder with `ASPNETCORE_ENVIRONMENT=Development`. Two settings are passed as environment variables of the app process, which override `appsettings*.json`:
+3. **App.** Starts the built app with `ASPNETCORE_ENVIRONMENT=Development`. It runs in an empty temporary folder, so its file log doesn't add the test run's errors to `src/VontaGenta/logs/`, and `ASPNETCORE_CONTENTROOT` points it at the project folder for `appsettings*.json` and `wwwroot`. Two more settings are passed as environment variables of the app process, which override `appsettings*.json`:
    - `ConnectionStrings__ApplicationDbContext`: the throwaway database and role
    - `Kestrel__Endpoints__Https__Url`: `https://127.0.0.1:<free port>`, so it doesn't clash with another running copy. If your settings define the `Https` endpoint, it keeps its certificate. Otherwise the ASP.NET development certificate is used. The certificate won't match `127.0.0.1`, so the browsers are set to accept it.
 
