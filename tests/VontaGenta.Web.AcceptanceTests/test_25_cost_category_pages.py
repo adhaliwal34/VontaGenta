@@ -68,11 +68,7 @@ def wait_for_message(driver, text):
 
 
 def wait_for_list_row(driver, name):
-    """Waits for the cost categories list to show a row for the named category.
-
-    CostCategoriesController doesn't show a status message after a successful
-    create, edit or delete, so the tests check the list and the database instead.
-    """
+    """Waits for the cost categories list to show a row for the named category."""
     WebDriverWait(driver, timeout=10).until(
         EC.visibility_of_element_located((By.XPATH, f"//td[contains(., \"{name}\")]"))
     )
@@ -106,6 +102,7 @@ def delete_through_ui(driver, url):
     wait = WebDriverWait(driver, timeout=10)
     submit_button = wait.until(EC.element_to_be_clickable((By.XPATH, "//input[@type='submit']")))
     submit_button.click()
+    wait_for_message(driver, "Item deleted")
     wait_for_list_page(driver)
 
 
@@ -205,6 +202,7 @@ def test_create_cost_category_logged_in_user(user_driver, app_url, seeded_data, 
     new_name = 'pytest cost category'
     submit_name_on_form(user_driver, f"{app_url}/CostCategories/Create", new_name)
 
+    wait_for_message(user_driver, "Item saved")
     wait_for_list_row(user_driver, new_name)
 
     with admin_connect(test_db.name) as conn:
@@ -216,6 +214,7 @@ def test_edit_cost_category_logged_in_user(user_driver, app_url, seeded_data, te
     new_name = 'pytest edited cost category'
     submit_name_on_form(user_driver, f"{app_url}/CostCategories/Edit/{seeded_data.cost_category_id}", new_name)
 
+    wait_for_message(user_driver, "Item updated")
     wait_for_list_row(user_driver, new_name)
 
     assert get_category_name(test_db, seeded_data.cost_category_id) == new_name
@@ -293,6 +292,7 @@ def test_edit_cost_category_by_another_user_is_allowed(user_driver, app_url, tes
     new_name = 'pytest edited admin category'
     submit_name_on_form(user_driver, f"{app_url}/CostCategories/Edit/{category_id}", new_name)
 
+    wait_for_message(user_driver, "Item updated")
     wait_for_list_row(user_driver, new_name)
 
     assert get_category_name(test_db, category_id) == new_name
