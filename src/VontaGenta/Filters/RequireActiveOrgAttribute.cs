@@ -51,6 +51,9 @@ namespace VontaGenta.Filters
             controller.ViewData["OrgName"] = activeOrgDto.Org.Name;
             controller.CurrentUser = user;
             controller.ActiveOrg = activeOrgDto.Org;
+            controller.HasFinanceAccess = await userOrgsService.HasFinanceAccess(user.Id, activeOrgDto.Org.ID, httpContext.RequestAborted);
+            // The layout hides the Revenues link from users who can't use it.
+            controller.ViewData["HasFinanceAccess"] = controller.HasFinanceAccess;
 
             await next();
         }

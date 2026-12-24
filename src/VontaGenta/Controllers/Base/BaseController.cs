@@ -26,6 +26,12 @@ namespace VontaGenta.Controllers
             set => field = value;
         }
 
+        /// <summary>
+        /// Whether the user is a finance member or the admin of the active org. Set by
+        /// <see cref="Filters.RequireActiveOrgAttribute"/>, and false until then.
+        /// </summary>
+        protected internal bool HasFinanceAccess { get; set; }
+
         private string NotSetByFilterMessage(string propertyName) =>
             $"{propertyName} isn't set. {GetType().Name} needs [RequireActiveOrg], and the action mustn't have [AllowNoActiveOrg].";
 

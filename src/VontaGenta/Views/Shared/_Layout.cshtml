@@ -56,9 +56,13 @@
                             <li class="nav-item">
                                 <a class="nav-link text-dark" asp-controller="Timesheets" asp-action="Index">Timesheets</a>
                             </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-dark" asp-controller="Revenues" asp-action="Index">Revenues</a>
-                            </li>
+                            @* Not set on pages that don't load the active org, where the link still shows *@
+                            @if (ViewData["HasFinanceAccess"] is not false)
+                            {
+                                <li class="nav-item">
+                                    <a class="nav-link text-dark" asp-controller="Revenues" asp-action="Index">Revenues</a>
+                                </li>
+                            }
                             @if (User.IsInRole("Administrator"))
                             {
                                 <li class="nav-item">

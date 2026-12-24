@@ -16,5 +16,8 @@ namespace VontaGenta.Models
 
         [Display(Name = "Project")]
         public string ProjectName { get; set; }
+
+        [Display(Name = "Creator")]
+        public string CreatorName { get; set; }
     }
 }

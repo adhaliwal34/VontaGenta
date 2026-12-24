@@ -69,6 +69,26 @@ namespace VontaGenta.Mapping
             dest.OrgDescription = source.Org?.Description;
         }
 
+        public static OrgFinanceMembersViewModel ToViewModel(this GetFinanceMembersDTO source)
+        {
+            return new OrgFinanceMembersViewModel
+            {
+                ID = source.Org.ID,
+                Name = source.Org.Name,
+                Members = source.Members
+                    .OrderBy(m => m.User.Name)
+                    .Select(m => new OrgFinanceMemberViewModel
+                    {
+                        UserID = m.AppUserID,
+                        Name = m.User.Name,
+                        Email = m.User.Email,
+                        IsAdmin = source.Org.IsAdmin(m.AppUserID),
+                        HasFinanceRole = source.FinanceUserIds.Contains(m.AppUserID)
+                    })
+                    .ToList()
+            };
+        }
+
         // When editing an org keep the existing creator and admin. They should not be overwritten.
         public static void MapTo(this Org source, Org dest)
         {

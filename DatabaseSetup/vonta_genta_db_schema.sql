@@ -389,4 +389,18 @@ ALTER TABLE orgs
     FOREIGN KEY (adminuserid, id) REFERENCES userorgs (appuserid, orgid)
     DEFERRABLE INITIALLY DEFERRED;
 
+-- Roles members hold in an org. The org's admin has the rights of every role without a row here.
+CREATE TABLE userorgroles (
+  appuserid varchar(255) NOT NULL,
+  orgid int NOT NULL,
+  role varchar(50) NOT NULL,
+  PRIMARY KEY (appuserid, orgid, role),
+  CONSTRAINT ck_userorgroles_role CHECK (role IN ('finance')),
+  -- Only members can hold a role, and leaving the org removes it.
+  CONSTRAINT fk_userorgroles_userorgs_appuserid_orgid
+    FOREIGN KEY (appuserid, orgid) REFERENCES userorgs (appuserid, orgid) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_userorgroles_orgid ON userorgroles (orgid);
+
 COMMIT;

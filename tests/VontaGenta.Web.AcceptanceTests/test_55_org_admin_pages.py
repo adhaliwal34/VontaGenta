@@ -1,4 +1,4 @@
-"""Only an org's admin can edit it, delete it, send invites and make someone else the admin.
+"""Only an org's admin can edit it, delete it, send invites, make someone else the admin and choose its finance members.
 
 The admin can't leave until they've handed the role over.
 
@@ -69,6 +69,12 @@ def get_admin_id(test_db, org_id):
         return conn.execute("SELECT adminuserid FROM orgs WHERE id = %s", (org_id,)).fetchone()[0]
 
 
+def get_finance_user_ids(test_db, org_id):
+    with admin_connect(test_db.name) as conn:
+        rows = conn.execute("SELECT appuserid FROM userorgroles WHERE orgid = %s AND role = 'finance'", (org_id,)).fetchall()
+    return [row[0] for row in rows]
+
+
 def post_from_browser(driver, app_url, path, fields):
     """POSTs a form to the app from the logged-in browser and returns the page it ended up on."""
     # Any page that renders the layout has a token in its logout form
@@ -110,7 +116,7 @@ class TestMemberWhoIsNotTheAdmin:
         assert creator_name.text == "Test User"
         assert not user_driver.find_elements(By.XPATH, "//a[starts-with(@href, '/Orgs/Edit')]")
 
-    @pytest.mark.parametrize("action", ["Edit", "Delete", "AddInvites", "ChangeAdmin"])
+    @pytest.mark.parametrize("action", ["Edit", "Delete", "AddInvites", "ChangeAdmin", "FinanceMembers"])
     def test_admin_pages_are_refused(self, user_driver, app_url, org_id, action):
         user_driver.get(f"{app_url}/Orgs/{action}/{org_id}")
 
@@ -124,7 +130,8 @@ class TestMemberWhoIsNotTheAdmin:
         ("AddInvites", {"emailsToInvite": "someone@vontagenta.test"}),
         ("ChangeAdmin", {"NewAdminUserID": "{user_id}"}),
         ("ChangeAdmin", {}),
-    ], ids=["edit", "invalid_edit", "delete", "invite", "change_admin", "invalid_change_admin"])
+        ("AddFinanceMember", {"memberUserId": "{user_id}"}),
+    ], ids=["edit", "invalid_edit", "delete", "invite", "change_admin", "invalid_change_admin", "add_finance_member"])
     def test_posts_are_refused(self, user_driver, app_url, test_db, seeded_data, org_id, action, fields):
         fields = {name: value.format(user_id=seeded_data.user_id) for name, value in fields.items()}
         result = post_from_browser(user_driver, app_url, f"/Orgs/{action}/{org_id}", fields)
@@ -132,6 +139,18 @@ class TestMemberWhoIsNotTheAdmin:
         assert NOT_ALLOWED_MESSAGE in result["text"]
         assert get_org(test_db, org_id) == (ORG_NAME, 2, 0)
         assert get_admin_id(test_db, org_id) == seeded_data.admin_id
+        assert get_finance_user_ids(test_db, org_id) == []
+
+    def test_removing_a_finance_member_is_refused(self, user_driver, app_url, test_db, seeded_data, org_id):
+        with admin_connect(test_db.name) as conn:
+            conn.execute("INSERT INTO userorgroles (appuserid, orgid, role) VALUES (%s, %s, 'finance')", (seeded_data.user_id, org_id))
+
+        # Having the finance role doesn't let a member change who has it
+        result = post_from_browser(
+            user_driver, app_url, f"/Orgs/RemoveFinanceMember/{org_id}", {"memberUserId": seeded_data.user_id})
+
+        assert NOT_ALLOWED_MESSAGE in result["text"]
+        assert get_finance_user_ids(test_db, org_id) == [seeded_data.user_id]
 
     def test_member_can_leave(self, user_driver, app_url, test_db, org_id):
         user_driver.get(f"{app_url}/Orgs/Leave/{org_id}")
@@ -146,7 +165,7 @@ class TestMemberWhoIsNotTheAdmin:
 class TestAdminWhoIsNotTheCreator:
 
     def test_list_offers_the_admin_actions(self, admin_driver, app_url, org_id):
-        assert org_links(admin_driver, app_url, org_id) == ["Edit", "Details", "Delete", "Invite to org", "Change admin"]
+        assert org_links(admin_driver, app_url, org_id) == ["Edit", "Details", "Delete", "Invite to org", "Change admin", "Finance members"]
 
     def test_admin_can_edit(self, admin_driver, app_url, test_db, org_id):
         admin_driver.get(f"{app_url}/Orgs/Edit/{org_id}")
@@ -225,4 +244,44 @@ class TestChangeAdmin:
             EC.visibility_of_element_located((By.XPATH, "//p[contains(., 'This org has no other members.')]")))
         assert not admin_driver.find_elements(By.ID, "NewAdminUserID")
 
-# cSpell:ignore parametrize antiforgery orginvites userorgs orgid appuserid adminuserid
+
+@pytest.mark.requiresDb
+class TestFinanceMembers:
+
+    @staticmethod
+    def rows(driver):
+        """The name, email, access and button text of each member on the page."""
+        WebDriverWait(driver, timeout=10).until(
+            EC.visibility_of_element_located((By.XPATH, "//h1[normalize-space()='Finance members']")))
+        return [tuple(cell.text for cell in row.find_elements(By.TAG_NAME, "td"))
+                for row in driver.find_elements(By.CSS_SELECTOR, "table tbody tr")]
+
+    def test_admin_can_add_and_remove_a_member(
+            self, admin_driver, app_url, test_db, seeded_data, user_credentials, admin_credentials, org_id):
+        admin_row = ("Test Admin", admin_credentials.email, "Always (admin)", "")
+        admin_driver.get(f"{app_url}/Orgs")
+        WebDriverWait(admin_driver, timeout=10).until(
+            EC.element_to_be_clickable((By.CSS_SELECTOR, f"a[href='/Orgs/FinanceMembers/{org_id}']"))).click()
+        assert self.rows(admin_driver) == [admin_row, ("Test User", user_credentials.email, "No", "Add")]
+
+        admin_driver.find_element(By.XPATH, "//button[normalize-space()='Add']").click()
+        wait_for_message(admin_driver, "Finance member added")
+        assert self.rows(admin_driver) == [admin_row, ("Test User", user_credentials.email, "Yes", "Remove")]
+        assert get_finance_user_ids(test_db, org_id) == [seeded_data.user_id]
+
+        admin_driver.find_element(By.XPATH, "//button[normalize-space()='Remove']").click()
+        wait_for_message(admin_driver, "Finance member removed")
+        assert self.rows(admin_driver) == [admin_row, ("Test User", user_credentials.email, "No", "Add")]
+        assert get_finance_user_ids(test_db, org_id) == []
+
+    def test_someone_outside_the_org_is_refused(self, admin_driver, app_url, test_db, seeded_data, org_id):
+        with admin_connect(test_db.name) as conn:
+            conn.execute("DELETE FROM userorgs WHERE orgid = %s AND appuserid = %s", (org_id, seeded_data.user_id))
+
+        result = post_from_browser(
+            admin_driver, app_url, f"/Orgs/AddFinanceMember/{org_id}", {"memberUserId": seeded_data.user_id})
+
+        assert "Only members of the org can have the finance role." in result["text"]
+        assert get_finance_user_ids(test_db, org_id) == []
+
+# cSpell:ignore parametrize antiforgery orginvites userorgs userorgroles orgid appuserid adminuserid

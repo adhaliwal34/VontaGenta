@@ -12,7 +12,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 
-from app_under_test import (TESTS_DIR, ServerUnavailable, build_app, check_server,
+from app_under_test import (TESTS_DIR, ServerUnavailable, admin_connect, build_app, check_server,
                             create_throwaway_database, drop_throwaway_database, running_app)
 from db_data_management import (disable_active_orgs, generate_credentials, insert_test_data,
                                 restore_active_orgs)
@@ -142,6 +142,22 @@ def start_browser(browser_name, headed):
     raise pytest.UsageError(f"--browser={browser_name} is not supported. Choose 'chrome', 'firefox', or 'edge'.")
 
 
+@pytest.fixture
+def user_is_not_org_admin(test_db, seeded_data):
+    """Makes the admin user a member and the admin of the normal user's active org, for one test."""
+    with admin_connect(test_db.name) as conn, conn.transaction():
+        # The membership is still there if the clean-up after an earlier test failed
+        conn.execute("INSERT INTO userorgs (appuserid, orgid) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                     (seeded_data.admin_id, seeded_data.org_id))
+        conn.execute("UPDATE orgs SET adminuserid = %s WHERE id = %s", (seeded_data.admin_id, seeded_data.org_id))
+
+    yield
+
+    with admin_connect(test_db.name) as conn, conn.transaction():
+        conn.execute("UPDATE orgs SET adminuserid = %s WHERE id = %s", (seeded_data.user_id, seeded_data.org_id))
+        conn.execute("DELETE FROM userorgs WHERE appuserid = %s AND orgid = %s", (seeded_data.admin_id, seeded_data.org_id))
+
+
 def logged_in_driver(request, app_url, credentials):
     """Opens a browser, logs in, yields the driver, then logs out and closes it."""
     driver = start_browser(request.config.getoption("--browser").lower(), request.config.getoption("--headed"))
@@ -185,4 +201,4 @@ def admin_driver(request, app_url, admin_credentials, seeded_data):
 def user_driver(request, app_url, user_credentials, seeded_data):
     yield from logged_in_driver(request, app_url, user_credentials)
 
-# cSpell:ignore getfixturevalue geckodriver usefixtures autouse maximize maximized addoption
+# cSpell:ignore getfixturevalue geckodriver usefixtures autouse maximize maximized addoption userorgs appuserid orgid adminuserid

@@ -13,12 +13,12 @@ namespace VontaGenta.Data
             Logger.LogInformation("RevenuesRepo instantiated");
         }
 
-        // Only the user's own revenues. Other users' revenues in the org are not listed.
-        public async Task<List<Revenue>> GetRevenuesForOrgAndUser(int activeOrgId, string userId, DateTime appDate, CancellationToken ct, NpgsqlTransaction? tx = null)
+        // Everyone's revenues in the org on the date.
+        public async Task<List<Revenue>> GetRevenuesForOrg(int activeOrgId, DateTime appDate, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             var tran = tx ?? Transaction;
 
-            var parameters = new { OrgId = activeOrgId, AppUserId = userId, EntryDate = appDate };
+            var parameters = new { OrgId = activeOrgId, EntryDate = appDate };
             var sql = @"SELECT
                     revenues.*
                     ,aspnetusers.*
@@ -34,7 +34,6 @@ namespace VontaGenta.Data
                     INNER JOIN orgs ON orgs.id = revenues.orgid
                     WHERE
                         revenues.orgid = @OrgId
-                        AND revenues.appuserid = @AppUserId
                         AND revenues.entrydate = @EntryDate;";
 
             var command = new CommandDefinition(

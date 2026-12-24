@@ -13,6 +13,7 @@ namespace VontaGenta.Mapping
             dest.EntryDate = source.EntryDate;
             dest.ProjectName = source.Project?.Name;
             dest.CurrencySymbol = source.Currency?.Symbol;
+            dest.CreatorName = source.User?.Name;
         }
 
         public static void MapTo(this Revenue source, RevenueFormViewModel dest)

@@ -1,0 +1,75 @@
+@model VontaGenta.Models.OrgFinanceMembersViewModel
+
+@{
+    ViewData["Title"] = "Finance members";
+}
+
+<h1>Finance members</h1>
+
+<h4>@Model.Name</h4>
+<hr />
+
+<p>Choose which members have the finance role in this org. The org's admin always has finance access.</p>
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>
+                @Html.DisplayNameFor(model => model.Member.Name)
+            </th>
+            <th>
+                @Html.DisplayNameFor(model => model.Member.Email)
+            </th>
+            <th>
+                @Html.DisplayNameFor(model => model.Member.HasFinanceRole)
+            </th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+@foreach (var item in Model.Members) {
+        <tr>
+            <td>
+                @Html.DisplayFor(modelItem => item.Name)
+            </td>
+            <td>
+                @item.Email
+            </td>
+            <td>
+                @if (item.IsAdmin)
+                {
+                    <text>Always (admin)</text>
+                }
+                else if (item.HasFinanceRole)
+                {
+                    <text>Yes</text>
+                }
+                else
+                {
+                    <text>No</text>
+                }
+            </td>
+            <td>
+                @if (!item.IsAdmin)
+                {
+                    <form asp-action="@(item.HasFinanceRole ? "RemoveFinanceMember" : "AddFinanceMember")" asp-route-id="@Model.ID">
+                        <input type="hidden" name="memberUserId" value="@item.UserID" />
+                        @if (item.HasFinanceRole)
+                        {
+                            <button type="submit" class="btn btn-link" aria-label="Remove @item.Name">Remove</button>
+                        }
+                        else
+                        {
+                            <button type="submit" class="btn btn-link" aria-label="Add @item.Name">Add</button>
+                        }
+                    </form>
+                }
+            </td>
+        </tr>
+}
+    </tbody>
+</table>
+
+<div>
+    <a asp-action="Index">Back to List</a>
+</div>

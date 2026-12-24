@@ -6,5 +6,6 @@ namespace VontaGenta.Services
         Task<LeaveOrgDTO> LeaveOrg(string userId, int orgId, CancellationToken ct);
         Task<SetActiveOrgDTO> SetActiveOrg(string userId, int orgId, CancellationToken ct);
         Task<GetActiveOrgDTO> GetActiveOrg(string userId, CancellationToken ct);
+        Task<bool> HasFinanceAccess(string userId, int orgId, CancellationToken ct);
     }
 }

@@ -57,20 +57,6 @@ def rls_categories(test_db, seeded_data):
         cursor.execute("DELETE FROM orgs WHERE id = %s", (other_org_id,))
 
 
-@pytest.fixture
-def user_is_not_org_admin(test_db, seeded_data):
-    """Makes the admin user a member and the admin of the normal user's active org, for one test."""
-    with admin_connect(test_db.name) as conn, conn.transaction():
-        conn.execute("INSERT INTO userorgs (appuserid, orgid) VALUES (%s, %s)", (seeded_data.admin_id, seeded_data.org_id))
-        conn.execute("UPDATE orgs SET adminuserid = %s WHERE id = %s", (seeded_data.admin_id, seeded_data.org_id))
-
-    yield
-
-    with admin_connect(test_db.name) as conn, conn.transaction():
-        conn.execute("UPDATE orgs SET adminuserid = %s WHERE id = %s", (seeded_data.user_id, seeded_data.org_id))
-        conn.execute("DELETE FROM userorgs WHERE appuserid = %s AND orgid = %s", (seeded_data.admin_id, seeded_data.org_id))
-
-
 def get_category_name(test_db, category_id):
     """The cost category's name straight from the database, or None if it doesn't exist."""
     with admin_connect(test_db.name) as conn:

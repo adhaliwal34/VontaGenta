@@ -245,6 +245,100 @@ namespace VontaGenta.Services
             return dto;
         }
 
+        // Gets the org's members and which of them have the finance role, for the org's admin.
+        public async Task<GetFinanceMembersDTO> GetFinanceMembers(int id, string userId, CancellationToken ct)
+        {
+            var dto = new GetFinanceMembersDTO();
+
+            try
+            {
+                var org = await _unitOfWork.Orgs.GetOrg(id, userId, ct);
+
+                if (org == null)
+                {
+                    dto.AppError = "Error: Not found";
+                    return dto;
+                }
+
+                if (!org.IsAdmin(userId))
+                {
+                    dto.AppError = "Error: Action not allowed";
+                    return dto;
+                }
+
+                dto.Org = org;
+                dto.Members = await _unitOfWork.UserOrgs.GetUsersInOrg(id, ct);
+                dto.FinanceUserIds = [.. await _unitOfWork.UserOrgRoles.GetUserIdsWithRole(id, OrgRoles.Finance, ct)];
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting the finance members of org {OrgId}", id);
+                dto.AppError = "Error getting the finance members.";
+            }
+
+            return dto;
+        }
+
+        // Gives a member the finance role or takes it away. It's not an error if nothing needed to change.
+        public async Task<SetFinanceRoleDTO> SetFinanceRole(int id, string memberUserId, bool hasRole, string userId, CancellationToken ct)
+        {
+            var dto = new SetFinanceRoleDTO();
+
+            try
+            {
+                var org = await _unitOfWork.Orgs.GetOrg(id, userId, ct);
+
+                if (org == null)
+                {
+                    dto.AppError = "Error: Not found";
+                    return dto;
+                }
+
+                if (!org.IsAdmin(userId))
+                {
+                    dto.AppError = "Error: Action not allowed";
+                    return dto;
+                }
+
+                await _unitOfWork.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+
+                if (hasRole)
+                {
+                    await _unitOfWork.UserOrgRoles.AddRole(memberUserId, id, OrgRoles.Finance, ct);
+                }
+                else
+                {
+                    await _unitOfWork.UserOrgRoles.RemoveRole(memberUserId, id, OrgRoles.Finance, ct);
+                }
+
+                await _unitOfWork.CommitAsync(ct);
+                dto.Status = hasRole ? "Finance member added" : "Finance member removed";
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            {
+                _logger.LogWarning(ex, "User {MemberUserId} can't have the finance role in org {OrgId} because they aren't a member", memberUserId, id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                dto.AppError = "Error: Only members of the org can have the finance role.";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error changing the finance role of user {MemberUserId} in org {OrgId}", memberUserId, id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                dto.AppError = "Error changing the finance members";
+            }
+
+            return dto;
+        }
+
         public async Task<DeleteOrgDTO> DeleteOrg(int id, string userId, CancellationToken ct)
         {
             var dto = new DeleteOrgDTO();
