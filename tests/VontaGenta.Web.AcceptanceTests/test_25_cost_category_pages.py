@@ -275,7 +275,9 @@ def test_edit_post_for_other_org_cost_category_is_rejected(user_driver, app_url,
     result = post_from_browser(user_driver, app_url, f"/CostCategories/Edit/{category_id}",
                                {"Name": "pytest hijacked category", "Description": "test"})
 
-    assert urlsplit(result["url"]).path == "/CostCategories", result["url"]
+    # The form is shown again with the user's input
+    assert urlsplit(result["url"]).path == f"/CostCategories/Edit/{category_id}", result["url"]
+    assert 'value="pytest hijacked category"' in result["text"]
     assert "Not found" in result["text"]
     assert get_category_name(test_db, category_id) == OTHER_ORG_CATEGORY_NAME
 

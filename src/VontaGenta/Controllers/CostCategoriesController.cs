@@ -96,11 +96,10 @@ namespace VontaGenta.Controllers
             if (!dto.IsSuccess)
             {
                 SetError(dto.AppError);
+                return View(vm);
             }
-            else
-            {
-                SetStatus(dto.Status);
-            }
+
+            SetStatus(dto.Status);
 
             return RedirectToAction(nameof(Index));
         }
@@ -149,11 +148,10 @@ namespace VontaGenta.Controllers
             if (!dto.IsSuccess)
             {
                 SetError(dto.AppError);
+                return View(vm);
             }
-            else
-            {
-                SetStatus(dto.Status);
-            }
+
+            SetStatus(dto.Status);
 
             return RedirectToAction(nameof(Index));
         }
