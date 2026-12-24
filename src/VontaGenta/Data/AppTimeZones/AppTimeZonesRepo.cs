@@ -13,22 +13,14 @@ namespace VontaGenta.Data
 
         public async Task<List<AppTimeZone>> GetTimeZones(CancellationToken ct)
         {
-            try
-            {
-                var sql = @"SELECT apptimezones.* FROM apptimezones";
+            var sql = @"SELECT apptimezones.* FROM apptimezones";
 
-                var command = new CommandDefinition(
-                    sql,
-                    cancellationToken: ct
-                );
+            var command = new CommandDefinition(
+                sql,
+                cancellationToken: ct
+            );
 
-                return (await Connection.QueryAsync<AppTimeZone>(command)).ToList();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return [];
-            }
+            return (await Connection.QueryAsync<AppTimeZone>(command)).ToList();
         }
     }
 }

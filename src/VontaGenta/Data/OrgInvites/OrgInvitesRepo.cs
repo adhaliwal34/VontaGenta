@@ -15,119 +15,95 @@ namespace VontaGenta.Data
         }
 
         // Get all invites to a org user is creator of.
-        // id is an Org id.
+        // id is an Org id. Returns null if the user isn't a member of the org.
         public async Task<List<OrgInvite>?> GetOrgInvites(int id, string userId, CancellationToken ct)
         {
-            try
+            // TODO move authorisation checks to service
+            // Checking User is a member of the org.
+            var parameters1 = new { Id = id, AppUserID = userId };
+            var sql1 = @"SELECT
+                         1
+                         FROM userorgs
+                         WHERE orgid = @Id AND appuserid = @AppUserID;";
+
+            var command = new CommandDefinition(
+                sql1,
+                parameters1,
+                cancellationToken: ct
+            );
+
+            var result = Connection.ExecuteScalar<int>(command);
+
+            if (result != 1)
             {
-                // TODO move authorisation checks to service
-                // Checking User is a member of the org.
-                var parameters1 = new { Id = id, AppUserID = userId };
-                var sql1 = @"SELECT
-                             1
-                             FROM userorgs
-                             WHERE orgid = @Id AND appuserid = @AppUserID;";
-
-                var command = new CommandDefinition(
-                    sql1,
-                    parameters1,
-                    cancellationToken: ct
-                );
-
-                var result = Connection.ExecuteScalar<int>(command);
-
-                if (result != 1)
-                {
-                    return null;
-                }
-
-                var parameters2 = new { Id = id };
-                var sql2 = @"SELECT
-                            *
-                            FROM orginvites
-                            WHERE orgid = @Id;";
-
-                command = new CommandDefinition(
-                    sql2,
-                    parameters2,
-                    cancellationToken: ct
-                );
-
-                return (await Connection.QueryAsync<OrgInvite>(command)).ToList();
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
                 return null;
             }
+
+            var parameters2 = new { Id = id };
+            var sql2 = @"SELECT
+                        *
+                        FROM orginvites
+                        WHERE orgid = @Id;";
+
+            command = new CommandDefinition(
+                sql2,
+                parameters2,
+                cancellationToken: ct
+            );
+
+            return (await Connection.QueryAsync<OrgInvite>(command)).ToList();
         }
 
         public async Task<OrgInvite?> GetOrgInvite(int orgInviteId, string userId, CancellationToken ct)
         {
-            try
-            {
-                var parameters = new { OrgInviteId = orgInviteId, AppUserId = userId };
-                var sql = @"SELECT
-                            *
-                            FROM orginvites
-                            INNER JOIN orgs ON orgs.id = orginvites.orgid
-                            INNER JOIN aspnetusers ON aspnetusers.id = orgs.appuserid
-                            WHERE
-                            orginvites.touserid = @AppUserId
-                            AND orginvites.id = @OrgInviteId;";
+            var parameters = new { OrgInviteId = orgInviteId, AppUserId = userId };
+            var sql = @"SELECT
+                        *
+                        FROM orginvites
+                        INNER JOIN orgs ON orgs.id = orginvites.orgid
+                        INNER JOIN aspnetusers ON aspnetusers.id = orgs.appuserid
+                        WHERE
+                        orginvites.touserid = @AppUserId
+                        AND orginvites.id = @OrgInviteId;";
 
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct
-                );
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct
+            );
 
-                return (await Connection.QueryAsync<OrgInvite, Org, AppUser, OrgInvite>(command, (orgInvite, org, appUser) =>
-                {
-                    org.User = appUser;
-                    orgInvite.Org = org;
-                    return orgInvite;
-                })).FirstOrDefault();
-            }
-            catch (Exception ex)
+            return (await Connection.QueryAsync<OrgInvite, Org, AppUser, OrgInvite>(command, (orgInvite, org, appUser) =>
             {
-                Logger.LogError("Error: {Exception}", ex);
-                return null;
-            }
+                org.User = appUser;
+                orgInvite.Org = org;
+                return orgInvite;
+            })).FirstOrDefault();
         }
 
         // Get all invites sent to a user.
-        public async Task<List<OrgInvite>?> GetAllInvitesToUser(string userId, CancellationToken ct)
+        public async Task<List<OrgInvite>> GetAllInvitesToUser(string userId, CancellationToken ct)
         {
-            try
-            {
-                var parameters = new { AppUserId = userId };
-                var sql = @"SELECT
-                            *
-                            FROM orginvites
-                            INNER JOIN orgs ON orgs.id = orginvites.orgid
-                            INNER JOIN aspnetusers ON aspnetusers.id = orgs.appuserid
-                            WHERE
-                            orginvites.touserid = @AppUserId;";
+            var parameters = new { AppUserId = userId };
+            var sql = @"SELECT
+                        *
+                        FROM orginvites
+                        INNER JOIN orgs ON orgs.id = orginvites.orgid
+                        INNER JOIN aspnetusers ON aspnetusers.id = orgs.appuserid
+                        WHERE
+                        orginvites.touserid = @AppUserId;";
 
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct
-                );
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct
+            );
 
-                return (await Connection.QueryAsync<OrgInvite, Org, AppUser, OrgInvite>(command, (orgInvite, org, appUser) =>
-                {
-                    org.User = appUser;
-                    orgInvite.Org = org;
-                    return orgInvite;
-                })).ToList();
-            }
-            catch (Exception ex)
+            return (await Connection.QueryAsync<OrgInvite, Org, AppUser, OrgInvite>(command, (orgInvite, org, appUser) =>
             {
-                Logger.LogError("Error: {Exception}", ex);
-                return null;
-            }
+                org.User = appUser;
+                orgInvite.Org = org;
+                return orgInvite;
+            })).ToList();
         }
 
         public async Task<int> SaveOrgInvites(List<OrgInvite> orgInvites, CancellationToken ct, NpgsqlTransaction? tx = null)
@@ -138,95 +114,66 @@ namespace VontaGenta.Data
                 return 0;
             }
 
-            try
+            var tran = tx ?? Transaction;
+
+            var dapperHelper = new DapperHelper();
+            var colNames = new List<string> { "touserid", "orgid" };
+            var sql = dapperHelper.PrepareBulkInsertStatement("orginvites", colNames, orgInvites.Count);
+
+            // Prepare arguments
+            var queryParams = new DynamicParameters();
+            for (int i = 0; i < orgInvites.Count; i++)
             {
-
-                var tran = tx ?? Transaction;
-
-                var dapperHelper = new DapperHelper();
-                var colNames = new List<string> { "touserid", "orgid" };
-                var sql = dapperHelper.PrepareBulkInsertStatement("orginvites", colNames, orgInvites.Count);
-
-                // Prepare arguments
-                var queryParams = new DynamicParameters();
-                for (int i = 0; i < orgInvites.Count; i++)
-                {
-                    queryParams.Add($"touserid{i}", orgInvites[i].ToUserID, System.Data.DbType.String);
-                    queryParams.Add($"orgid{i}", orgInvites[i].OrgID, System.Data.DbType.Int32);
-                }
-
-                var command = new CommandDefinition(
-                    sql,
-                    queryParams,
-                    cancellationToken: ct,
-                    transaction: tran
-                );
-
-                return await Connection.ExecuteAsync(command);
+                queryParams.Add($"touserid{i}", orgInvites[i].ToUserID, System.Data.DbType.String);
+                queryParams.Add($"orgid{i}", orgInvites[i].OrgID, System.Data.DbType.Int32);
             }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return -1;
-            }
+
+            var command = new CommandDefinition(
+                sql,
+                queryParams,
+                cancellationToken: ct,
+                transaction: tran
+            );
+
+            return await Connection.ExecuteAsync(command);
         }
 
         public async Task<int> AcceptOrgInvite(OrgInvite orgInvite, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
-            try
-            {
-                var tran = tx ?? Transaction;
+            var tran = tx ?? Transaction;
 
-                var parameters = new { AppUserID = userId, orgInvite.OrgID, orgInvite.ID };
-                var sql = @"INSERT INTO userorgs (appuserid, orgid)
-                            VALUES (@AppUserID, @OrgID);
+            var parameters = new { AppUserID = userId, orgInvite.OrgID, orgInvite.ID };
+            var sql = @"INSERT INTO userorgs (appuserid, orgid)
+                        VALUES (@AppUserID, @OrgID);
 
-                            DELETE FROM orginvites
-                            WHERE id=@ID;";
+                        DELETE FROM orginvites
+                        WHERE id=@ID;";
 
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct,
-                    transaction: tran
-                );
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct,
+                transaction: tran
+            );
 
-                await Connection.ExecuteAsync(command);
-
-                return 1;
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return -2;
-            }
+            return await Connection.ExecuteAsync(command);
         }
 
         public async Task<int> DeleteOrgInvite(OrgInvite orgInvite, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
-            try
-            {
-                var tran = tx ?? Transaction;
+            var tran = tx ?? Transaction;
 
-                var parameters = new { ID = orgInvite.ID };
-                var sql = @"DELETE FROM orginvites WHERE id=@ID;";
+            var parameters = new { ID = orgInvite.ID };
+            var sql = @"DELETE FROM orginvites WHERE id=@ID;";
 
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct,
-                    transaction: tran
-                );
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct,
+                transaction: tran
+            );
 
-                await Connection.ExecuteAsync(command);
-
-                return 1;
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return -2;
-            }
+            return await Connection.ExecuteAsync(command);
         }
     }
 }

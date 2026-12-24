@@ -248,25 +248,19 @@ namespace VontaGenta.Controllers
                 return View(vm);
             }
 
-            try
+            var editedCostEntry = new CostEntry { ID = id };
+
+            vm.MapTo(editedCostEntry);
+
+            var dto = await _costEntriesService.UpdateCostEntry(ActiveOrg.ID, editedCostEntry, CurrentUser.Id, ct);
+
+            if (!dto.IsSuccess)
             {
-                var editedCostEntry = new CostEntry { ID = id };
-
-                vm.MapTo(editedCostEntry);
-
-                var dto = await _costEntriesService.UpdateCostEntry(ActiveOrg.ID, editedCostEntry, CurrentUser.Id, ct);
-
-                if (!dto.IsSuccess)
-                {
-                    SetError(dto.AppError);
-                    return RedirectToAction(nameof(List), new { vm.Year, vm.Month, vm.Page, vm.ItemsPerPage });
-                }
+                SetError(dto.AppError);
+                return RedirectToAction(nameof(List), new { vm.Year, vm.Month, vm.Page, vm.ItemsPerPage });
             }
-            catch (Exception)
-            {
-                // TODO log exception
-                return NotFound();
-            }
+
+            SetStatus(dto.Status);
 
             return RedirectToAction(nameof(List), new { vm.Year, vm.Month, vm.Page, vm.ItemsPerPage });
         }
@@ -365,7 +359,7 @@ namespace VontaGenta.Controllers
 
             if (!getCategoriesDTO.IsSuccess)
             {
-                errors.AppendFormat(CultureInfo.InvariantCulture, "Error getting categories: {0}", getProjectsDTO.AppError);
+                errors.AppendFormat(CultureInfo.InvariantCulture, "Error getting categories: {0}", getCategoriesDTO.AppError);
             }
             else
             {

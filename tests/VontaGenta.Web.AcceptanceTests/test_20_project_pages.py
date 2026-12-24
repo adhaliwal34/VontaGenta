@@ -25,6 +25,9 @@ from db_data_management import create_org_membership, insert_returning_id
 OTHER_ORG_PROJECT_NAME = "Other org project"
 ADMIN_PROJECT_NAME = "Admin's project"
 
+# Serial IDs start at 1, so no client has this ID
+MISSING_CLIENT_ID = 0
+
 
 @dataclass(frozen=True)
 class RlsProjects:
@@ -279,6 +282,31 @@ def test_delete_project_from_list_page_logged_in_user(user_driver, app_url, test
 
     assert name not in list_page_names(user_driver)
     assert get_project_name(test_db, project_id) is None
+
+@pytest.mark.requiresDb
+def test_project_with_other_data_is_not_deleted(user_driver, app_url, test_db, seeded_data):
+    # The seeded project has a cost entry, a revenue and a timesheet
+    name = get_project_name(test_db, seeded_data.project_id)
+    user_driver.get(f"{app_url}/Projects/Delete/{seeded_data.project_id}")
+
+    wait = WebDriverWait(user_driver, timeout=10)
+    wait.until(EC.element_to_be_clickable((By.XPATH, "//input[@type='submit']"))).click()
+
+    wait_for_message(user_driver, "Failed to delete item. There might be existing data")
+    assert get_project_name(test_db, seeded_data.project_id) == name
+
+@pytest.mark.requiresDb
+@pytest.mark.parametrize("action", ["Create", "Edit"])
+def test_project_with_a_missing_client_is_not_saved(user_driver, app_url, test_db, seeded_data, action):
+    path = "/Projects/Create" if action == "Create" else f"/Projects/Edit/{seeded_data.project_id}"
+    name = "pytest missing client"
+    fields = valid_edit_fields(seeded_data, name) | {"ClientID": str(MISSING_CLIENT_ID)}
+
+    result = post_from_browser(user_driver, app_url, path, fields)
+
+    assert "Error: Client not found" in result["text"]
+    with admin_connect(test_db.name) as conn:
+        assert conn.execute("SELECT 1 FROM projects WHERE name = %s", (name,)).fetchone() is None
 
 
 # --- Row level security: a project in another of the user's orgs ---

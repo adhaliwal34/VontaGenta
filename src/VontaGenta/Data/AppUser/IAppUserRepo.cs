@@ -6,6 +6,6 @@ namespace VontaGenta.Data
     public interface IAppUserRepo
     {
         Task<AppUser?> GetAppUser(ClaimsPrincipal user);
-        Task<AppUser?> GetAppUserAndRelatedFields(string? email);
+        Task<AppUser?> GetAppUserAndRelatedFields(string? email, CancellationToken ct);
     }
 }

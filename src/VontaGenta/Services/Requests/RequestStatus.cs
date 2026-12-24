@@ -4,7 +4,7 @@ namespace VontaGenta.Services
 {
     public class RequestStatus : IRequestStatus
     {
-        public bool IsSuccess { get { return string.IsNullOrEmpty(AppError) || AppErrorList.Any(); } }
+        public bool IsSuccess { get { return string.IsNullOrEmpty(AppError) && !AppErrorList.Any(); } }
         // An error summary.
         public string AppError { get; set; }
         public string Status { get; set; }

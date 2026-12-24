@@ -5,35 +5,34 @@ namespace VontaGenta.Services
     public class CurrenciesService : ICurrenciesService
     {
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ILogger<CurrenciesService> _logger;
 
-        public CurrenciesService(IUnitOfWork unitOfWork)
+        public CurrenciesService(IUnitOfWork unitOfWork, ILogger<CurrenciesService> logger)
         {
             _unitOfWork = unitOfWork;
+            _logger = logger;
         }
 
         public async Task<GetCurrenciesDTO> GetCurrencies(CancellationToken ct)
         {
             var dto = new GetCurrenciesDTO();
 
-            dto.List = await _unitOfWork.Currencies.GetCurrencies(ct);
-
-            return dto;
-        }
-
-        public async Task<GetCurrencyDTO> GetCurrency(int id, CancellationToken ct)
-        {
-            var dto = new GetCurrencyDTO();
-
-            dto.Currency = await _unitOfWork.Currencies.GetCurrency(id, ct);
-
-            if (dto.Currency == null)
+            try
             {
-                dto.AppError = "Error: Not found";
-                return dto;
+                // Currencies have no row level security, so this single read needs no transaction.
+                dto.List = await _unitOfWork.Currencies.GetCurrencies(ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting currencies");
+                dto.AppError = "Error on getting currencies";
             }
 
             return dto;
         }
-
     }
 }

@@ -1,5 +1,6 @@
 using System.Data;
 using Microsoft.AspNetCore.Identity;
+using Npgsql;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 
@@ -9,68 +10,71 @@ namespace VontaGenta.Services
     {
         private readonly UserManager<AppUser> _userManager;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ILogger<OrgInvitesService> _logger;
 
         public OrgInvitesService(UserManager<AppUser> userManager,
-            IUnitOfWork unitOfWork)
+            IUnitOfWork unitOfWork,
+            ILogger<OrgInvitesService> logger)
         {
             _userManager = userManager;
             _unitOfWork = unitOfWork;
+            _logger = logger;
         }
 
         public async Task<AddOrgInvitesDTO> AddOrgInvites(int id, string userId, string emailsToInvite, CancellationToken ct)
         {
             var dto = new AddOrgInvitesDTO();
 
-            var org = await _unitOfWork.Orgs.GetOrg(id, userId, ct);
-
-            if (org == null)
+            try
             {
-                dto.AppError = "Cannot find org";
-                return dto;
-            }
+                var org = await _unitOfWork.Orgs.GetOrg(id, userId, ct);
 
-            if (string.IsNullOrEmpty(emailsToInvite))
-            {
-                dto.AppError = "Must enter an email to invite or a comma separated list of emails to invite.";
-                return dto;
-            }
-
-            if (emailsToInvite.Length > 2500)
-            {
-                dto.AppError = "The maximum length of the email list is 2500 characters.";
-                return dto;
-            }
-
-            var emailList = emailsToInvite.Split(',').Select(i => _userManager.NormalizeEmail(i.Trim())).Distinct();
-
-            var orgInvites = new List<OrgInvite>();
-
-            // Get org invites.
-            var existingInvites = await _unitOfWork.OrgInvites.GetOrgInvites(id, userId, ct);
-
-            if (existingInvites == null)
-            {
-                dto.AppError = "Error loading existing invites. Aborted.";
-                return dto;
-            }
-
-            // Get org members.
-            var orgMemberIds = (await _unitOfWork.UserOrgs.GetUsersInOrg(id, ct))?.Select(u => u.AppUserID).ToList();
-
-            foreach (var email in emailList)
-            {
-                var user = await _userManager.FindByEmailAsync(email);
-
-                // Only create an invite if the person is not already a member and an invite doesn't already exist.
-                if (user != null && orgMemberIds != null && !orgMemberIds.Contains(user.Id) && !existingInvites.Any(i => i.ToUserID == user.Id))
+                if (org == null)
                 {
-                    orgInvites.Add(new OrgInvite { OrgID = id, ToUserID = user.Id });
+                    dto.AppError = "Cannot find org";
+                    return dto;
                 }
-            }
 
-            if (orgInvites.Count > 0)
-            {
-                try
+                if (string.IsNullOrEmpty(emailsToInvite))
+                {
+                    dto.AppError = "Must enter an email to invite or a comma separated list of emails to invite.";
+                    return dto;
+                }
+
+                if (emailsToInvite.Length > 2500)
+                {
+                    dto.AppError = "The maximum length of the email list is 2500 characters.";
+                    return dto;
+                }
+
+                var emailList = emailsToInvite.Split(',').Select(i => _userManager.NormalizeEmail(i.Trim())).Distinct();
+
+                var orgInvites = new List<OrgInvite>();
+
+                // Get org invites.
+                var existingInvites = await _unitOfWork.OrgInvites.GetOrgInvites(id, userId, ct);
+
+                if (existingInvites == null)
+                {
+                    dto.AppError = "Cannot find org";
+                    return dto;
+                }
+
+                // Get org members.
+                var orgMemberIds = (await _unitOfWork.UserOrgs.GetUsersInOrg(id, ct)).Select(u => u.AppUserID).ToList();
+
+                foreach (var email in emailList)
+                {
+                    var user = await _userManager.FindByEmailAsync(email);
+
+                    // Only create an invite if the person is not already a member and an invite doesn't already exist.
+                    if (user != null && !orgMemberIds.Contains(user.Id) && !existingInvites.Any(i => i.ToUserID == user.Id))
+                    {
+                        orgInvites.Add(new OrgInvite { OrgID = id, ToUserID = user.Id });
+                    }
+                }
+
+                if (orgInvites.Count > 0)
                 {
                     await _unitOfWork.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
@@ -88,13 +92,24 @@ namespace VontaGenta.Services
                         return dto;
                     }
                 }
-                catch (Exception)
-                {
-                    await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    //TODO log error
-                    dto.AppError = "Error sending invites.";
-                    return dto;
-                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                // Someone else invited the same person after the existing invites were loaded.
+                _logger.LogWarning(ex, "Duplicate invite to org {OrgId}", id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                dto.AppError = "Someone on the list has just been invited. Please try again.";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error sending invites to org {OrgId}", id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                dto.AppError = "Error sending invites.";
             }
 
             return dto;
@@ -107,16 +122,14 @@ namespace VontaGenta.Services
             try
             {
                 dto.OrgInvites = await _unitOfWork.OrgInvites.GetAllInvitesToUser(userId, ct);
-
-                // The repo logs a database error and returns null.
-                if (dto.OrgInvites == null)
-                {
-                    dto.AppError = "Error getting invites to orgs.";
-                }
             }
-            catch
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                // TODO Log exception
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting invites to user {UserId}", userId);
                 dto.AppError = "Error getting invites to orgs.";
             }
 
@@ -136,9 +149,13 @@ namespace VontaGenta.Services
                     dto.AppError = "Invite not found";
                 }
             }
-            catch
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                // TODO Log exception
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting invite {OrgInviteId}", id);
                 dto.AppError = "Error getting invites to orgs.";
             }
 
@@ -174,10 +191,21 @@ namespace VontaGenta.Services
                     return dto;
                 }
             }
-            catch (Exception)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
-                //TODO log error
+                throw;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+            {
+                _logger.LogWarning(ex, "User {UserId} accepted invite {OrgInviteId} but is already a member", userId, orgInviteId);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                dto.AppError = "You are already a member of this org.";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error accepting invite {OrgInviteId}", orgInviteId);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error accepting invite to org.";
                 return dto;
             }
@@ -215,10 +243,15 @@ namespace VontaGenta.Services
                     return dto;
                 }
             }
-            catch (Exception)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
-                //TODO log error
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error ignoring invite {OrgInviteId}", orgInviteId);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error ignoring invite to org.";
                 return dto;
             }

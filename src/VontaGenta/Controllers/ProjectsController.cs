@@ -167,26 +167,19 @@ namespace VontaGenta.Controllers
         {
             if (ModelState.IsValid)
             {
-                try
+                var editedProject = new Project { ID = id };
+
+                vm.MapTo(editedProject);
+
+                var dto = await _projectsService.UpdateProject(ActiveOrg.ID, editedProject, CurrentUser.Id, ct);
+
+                if (!dto.IsSuccess)
                 {
-                    var editedProject = new Project { ID = id };
-
-                    vm.MapTo(editedProject);
-
-                    var dto = await _projectsService.UpdateProject(ActiveOrg.ID, editedProject, CurrentUser.Id, ct);
-
-                    if (!dto.IsSuccess)
-                    {
-                        SetError(dto.AppError);
-                        return RedirectToAction(nameof(Index));
-                    }
-
-                    SetStatus(dto.Status);
+                    SetError(dto.AppError);
+                    return RedirectToAction(nameof(Index));
                 }
-                catch (Exception)
-                {
-                    return NotFound();
-                }
+
+                SetStatus(dto.Status);
 
                 return RedirectToAction(nameof(Index));
             }

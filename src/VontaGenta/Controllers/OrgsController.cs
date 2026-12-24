@@ -16,20 +16,17 @@ namespace VontaGenta.Controllers
         private readonly IOrgsService _orgsService;
         private readonly IAppUserRepo _appUserRepo;
         private readonly IOrgInvitesService _orgInvitesService;
-        private readonly ICurrenciesService _currenciesService;
         private readonly IUserOrgsService _userOrgsService;
 
         public OrgsController(IOrgsService orgsService,
             IUserOrgsService userOrgsService,
             IAppUserRepo appUserRepo,
-            IOrgInvitesService orgInvitesService,
-            ICurrenciesService currenciesService)
+            IOrgInvitesService orgInvitesService)
         {
             _orgsService = orgsService;
             _userOrgsService = userOrgsService;
             _appUserRepo = appUserRepo;
             _orgInvitesService = orgInvitesService;
-            _currenciesService = currenciesService;
         }
 
         // GET: Orgs
@@ -196,17 +193,7 @@ namespace VontaGenta.Controllers
                 return RedirectToAction(nameof(Index));
             }
 
-            var currenciesDto = await _currenciesService.GetCurrencies(ct);
-
-            if (!currenciesDto.IsSuccess)
-            {
-                SetError(currenciesDto.AppError);
-                return RedirectToAction(nameof(Index));
-            }
-
             var vm = new OrgEditViewModel();
-
-            //vm.Currencies = string.Join(",", currenciesDto.List.Select(c => c.Name));
 
             dto.Org.MapTo(vm);
 
@@ -234,27 +221,18 @@ namespace VontaGenta.Controllers
                 return View(vm);
             }
 
-            try
+            var editedOrg = new Org { ID = id };
+
+            vm.MapTo(editedOrg);
+
+            var dto = await _orgsService.UpdateOrg(editedOrg, CurrentUser.Id, ct);
+
+            if (!dto.IsSuccess)
             {
-                var editedOrg = new Org { ID = id };
-
-                vm.MapTo(editedOrg);
-
-                var dto = await _orgsService.UpdateOrg(editedOrg, CurrentUser.Id, ct);
-
-                if (!dto.IsSuccess)
-                {
-                    SetError(dto.AppError);
-                }
-
-                SetStatus(dto.Status);
+                SetError(dto.AppError);
             }
-            catch (Exception)
-            {
-                SetError("Error on update");
-                // TODO log exception
-                return RedirectToAction(nameof(Index));
-            }
+
+            SetStatus(dto.Status);
 
             return RedirectToAction(nameof(Index));
         }
