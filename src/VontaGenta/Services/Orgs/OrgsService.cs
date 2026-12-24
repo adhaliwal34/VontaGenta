@@ -97,9 +97,9 @@ namespace VontaGenta.Services
             {
                 await _unitOfWork.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
 
-                int affectedRows = await _unitOfWork.Orgs.SaveOrg(org, ct);
+                int newOrgId = await _unitOfWork.Orgs.SaveOrg(org, ct);
 
-                if (affectedRows > 0)
+                if (newOrgId > 0)
                 {
                     await _unitOfWork.CommitAsync(ct);
                     dto.Status = "Item saved";

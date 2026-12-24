@@ -35,6 +35,26 @@ namespace VontaGenta.Data
             })).ToList();
         }
 
+        // Returns 0 if the user is already a member. Doesn't check for an invite, or who is adding them.
+        public async Task<int> AddMember(string userId, int orgId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        {
+            var tran = tx ?? Transaction;
+
+            var parameters = new { AppUserId = userId, OrgId = orgId };
+            var sql = @"INSERT INTO userorgs (appuserid, orgid)
+                        VALUES (@AppUserId, @OrgId)
+                        ON CONFLICT DO NOTHING;";
+
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct,
+                transaction: tran
+            );
+
+            return await Connection.ExecuteAsync(command);
+        }
+
         public async Task<int> LeaveOrg(string userId, int orgId, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             if (orgId == 0)

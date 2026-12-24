@@ -89,6 +89,23 @@ namespace VontaGenta.Data
             })).FirstOrDefault();
         }
 
+        // Get every org with this exact name, whoever its members are. Names aren't unique. Don't show the result
+        // to users, because they may not be members.
+        public async Task<List<Org>> GetOrgsByName(string name, CancellationToken ct)
+        {
+            var parameters = new { Name = name };
+            var sql = "SELECT orgs.* FROM orgs WHERE name = @Name;";
+
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct
+            );
+
+            return (await Connection.QueryAsync<Org>(command)).ToList();
+        }
+
+        // Returns the new org's ID.
         public async Task<int> SaveOrg(Org org, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             if (org == null)
@@ -126,7 +143,7 @@ namespace VontaGenta.Data
 
             await Connection.ExecuteAsync(command);
 
-            return 1;
+            return orgID;
         }
 
         // Update the org if user is its admin.

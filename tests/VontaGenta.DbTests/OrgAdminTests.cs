@@ -111,10 +111,12 @@ namespace VontaGenta.DbTests
             var name = $"Org {Guid.NewGuid()}";
 
             await uow.BeginTransactionAsync(ct: ct);
-            await uow.Orgs.SaveOrg(new Org { Name = name, AppUserID = userId }, ct);
+            var orgId = await uow.Orgs.SaveOrg(new Org { Name = name, AppUserID = userId }, ct);
             await uow.CommitAsync(ct);
 
-            return Assert.Single(await uow.Orgs.GetOrgs(userId, ct), o => o.Name == name);
+            var org = Assert.Single(await uow.Orgs.GetOrgs(userId, ct), o => o.Name == name);
+            Assert.Equal(org.ID, orgId);
+            return org;
         }
     }
 }
