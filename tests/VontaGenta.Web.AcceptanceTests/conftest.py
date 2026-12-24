@@ -12,7 +12,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 
-from app_under_test import (TESTS_DIR, ServerUnavailable, admin_connect, build_app, check_server,
+from app_under_test import (TESTS_DIR, ServerUnavailable, admin_connect, build_app, build_migrations, check_server,
                             create_throwaway_database, drop_throwaway_database, running_app)
 from db_data_management import (disable_active_orgs, generate_credentials, insert_test_data,
                                 restore_active_orgs)
@@ -49,14 +49,14 @@ def app_dll():
 
 @pytest.fixture(scope="session")
 def test_db():
-    """A database with the schema and seed data, dropped when the session ends."""
+    """A database set up with the migrations, dropped when the session ends."""
     # Stop the whole run with one clear message rather than failing every test
     try:
         check_server()
     except ServerUnavailable as error:
         pytest.exit(str(error), returncode=pytest.ExitCode.USAGE_ERROR)
 
-    db = create_throwaway_database()
+    db = create_throwaway_database(build_migrations())
     try:
         yield db
     finally:

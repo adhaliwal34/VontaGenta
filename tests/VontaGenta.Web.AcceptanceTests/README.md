@@ -47,7 +47,7 @@ $env:PGPASSWORD = "..."
 The fixtures in [conftest.py](conftest.py) set everything up the first time a test needs a browser. The code is in [app_under_test.py](app_under_test.py) and [db_data_management.py](db_data_management.py).
 
 1. **Build.** Builds `src/VontaGenta` into `.app-build/` in this folder, so the build doesn't clash with a copy of the app you're running from its normal `bin` folder.
-2. **Database.** As the superuser, creates a database named `vonta_test_<timestamp>_<random>` and loads the repo's `DatabaseSetup/migrations/0001_initial_schema.sql` and `0002_seed_data.sql` into it. Also creates a login role, `vonta_test_app_<same suffix>`, with a random password and the same grants as `DatabaseSetup/03-app-user.sql`. The app connects as this role. It isn't a superuser and doesn't own the tables, so row level security applies as it does in production.
+2. **Database.** As the superuser, creates a database named `vonta_test_<timestamp>_<random>` and a role that owns it, `vonta_test_owner_<same suffix>`. Builds `src/VontaGenta.Migrations` into `.migrations-build/` and runs it as that role, which applies the scripts in `DatabaseSetup/migrations`. Also creates a login role for the app, `vonta_test_app_<same suffix>`, with a random password and the same grants as `DatabaseSetup/03-app-user.sql`. The app connects as this role. It isn't a superuser and doesn't own the tables, so row level security applies as it does in production.
 3. **App.** Starts the built app with `ASPNETCORE_ENVIRONMENT=Development`. It runs in an empty temporary folder, so its file log doesn't add the test run's errors to `src/VontaGenta/logs/`, and `ASPNETCORE_CONTENTROOT` points it at the project folder for `appsettings*.json` and `wwwroot`. Two more settings are passed as environment variables of the app process, which override `appsettings*.json`:
    - `ConnectionStrings__ApplicationDbContext`: the throwaway database and role
    - `Kestrel__Endpoints__Https__Url`: `https://127.0.0.1:<free port>`, so it doesn't clash with another running copy. If your settings define the `Https` endpoint, it keeps its certificate. Otherwise the ASP.NET development certificate is used. The certificate won't match `127.0.0.1`, so the browsers are set to accept it.
@@ -56,13 +56,13 @@ The fixtures in [conftest.py](conftest.py) set everything up the first time a te
 4. **Users.** Generates an email and random password for a normal user and an admin, and creates them with the app's `create-user` command. Gives the admin the `Administrator` role.
 5. **Data.** Creates an active org for each user (the admin needs one to open `/Admin`). In the normal user's org, inserts a client, project, cost category, cost entry, revenue and timesheet. Amounts use the `GBP` currency, looked up by code.
 6. **Tests.** Each browser logs in once with its generated credentials.
-7. **Clean up.** When the session ends, logs out, closes the browsers, stops the app, and drops the database and role. This happens even when tests fail.
+7. **Clean up.** When the session ends, logs out, closes the browsers, stops the app, and drops the database and its roles. This happens even when tests fail.
 
 The records get IDs from the database. The `seeded_data` fixture returns them in a `SeededData` object (`client_id`, `project_id`, `timesheet_id` and so on), and the tests build their URLs from it. Paths in [active_org_required_links.json](active_org_required_links.json) use placeholders such as `{client_id}` for the same IDs.
 
 Before creating anything, the run checks that it can log in to the server as a superuser. If it can't, it stops straight away with a message saying what to check, and `run_tests.py` exits with code 4 (pytest's usage error). The connection attempt times out after 10 seconds.
 
-If a run is killed before it cleans up, a database and role can be left behind. Remove them with:
+If a run is killed before it cleans up, a database and its roles can be left behind. Remove them with:
 
 ```sql
 SELECT 'DROP DATABASE "' || datname || '" WITH (FORCE);' FROM pg_database WHERE datname LIKE 'vonta\_test\_%';
@@ -121,5 +121,5 @@ python -m pytest -k test_client_edit_page_loads_correctly_for_logged_in_user
 ## Other folders
 
 - `reports/`: HTML reports and app logs (gitignored)
-- `.app-build/`: the app build used by the tests (gitignored)
+- `.app-build/` and `.migrations-build/`: the builds of the app and the migration runner used by the tests (gitignored)
 - `.venv/`: the Python virtual environment (gitignored)
