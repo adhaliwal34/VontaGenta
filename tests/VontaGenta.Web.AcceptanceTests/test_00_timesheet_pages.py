@@ -463,6 +463,48 @@ def test_delete_post_for_timesheet_by_another_user_is_rejected(user_driver, app_
     assert get_timesheet_name(test_db, timesheet_id) == ADMIN_TIMESHEET_NAME
 
 
+# --- Days in the user's time zone ---
+
+@pytest.fixture
+def singapore_timesheet_name(test_db, seeded_data):
+    """Puts the user in Singapore (UTC+8), with a timesheet from 04:00 to 05:00 on 11 June 2026 there.
+
+    That is still 10 June in UTC.
+    """
+    name = "Singapore early timesheet"
+    with admin_connect(test_db.name) as conn, conn.transaction(), conn.cursor() as cursor:
+        old_time_zone_id = cursor.execute(
+            "SELECT timezoneid FROM aspnetusers WHERE id = %s", (seeded_data.user_id,)).fetchone()[0]
+        cursor.execute(
+            """UPDATE aspnetusers SET timezoneid = (SELECT id FROM apptimezones WHERE zoneid = 'Asia/Singapore')
+               WHERE id = %s""", (seeded_data.user_id,))
+        timesheet_id = insert_returning_id(cursor,
+            """INSERT INTO timesheets (name, description, datetimestart, datetimeend, appuserid, projectid, orgid)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+            (name, "test", datetime(2026, 6, 10, 20), datetime(2026, 6, 10, 21), seeded_data.user_id,
+             seeded_data.project_id, seeded_data.org_id))
+
+    yield name
+
+    with admin_connect(test_db.name) as conn, conn.transaction(), conn.cursor() as cursor:
+        cursor.execute("DELETE FROM timesheets WHERE id = %s", (timesheet_id,))
+        cursor.execute("UPDATE aspnetusers SET timezoneid = %s WHERE id = %s", (old_time_zone_id, seeded_data.user_id))
+
+@pytest.mark.requiresDb
+def test_timesheet_is_listed_on_the_day_in_the_users_time_zone(user_driver, app_url, singapore_timesheet_name):
+    user_driver.get(f"{app_url}/Timesheets?FilterByDate=2026-06-11")
+    assert singapore_timesheet_name in list_page_cells(user_driver)
+
+    user_driver.get(f"{app_url}/Timesheets?FilterByDate=2026-06-10")
+    assert singapore_timesheet_name not in list_page_cells(user_driver)
+
+@pytest.mark.requiresDb
+def test_new_timesheet_starts_on_the_day_being_viewed(user_driver, app_url, singapore_timesheet_name):
+    user_driver.get(f"{app_url}/Timesheets/Create?FilterByDate=2026-06-11")
+
+    assert user_driver.find_element(By.NAME, "DateStart").get_attribute("value") == "Thu 11 Jun 2026"
+
+
 @pytest.mark.requiresDb
 def test_delete_timesheet_from_list_page_logged_in_user(user_driver, app_url, seeded_data):
     url = f"{app_url}/Timesheets"
@@ -495,4 +537,4 @@ def test_delete_timesheet_from_list_page_logged_in_user(user_driver, app_url, se
 
     assert "/Timesheets" in user_driver.current_url
 
-# cSpell:ignore parametrize getfixturevalue geckodriver usefixtures autouse orgid appuserid userorgs clientid startdate enddate datetimestart datetimeend projectid urlsplit pytest
+# cSpell:ignore parametrize getfixturevalue geckodriver usefixtures autouse orgid appuserid userorgs clientid startdate enddate datetimestart datetimeend projectid timezoneid apptimezones zoneid urlsplit pytest

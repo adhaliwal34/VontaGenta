@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using VontaGenta.Data;
@@ -26,6 +27,13 @@ namespace VontaGenta.Tests
 
         public TimesheetsServiceTests()
         {
+            // Convert single dates for real, so the tests cover the user's time zone
+            var helper = new AppTimeZonesHelper();
+            _timeZones.Setup(t => t.ConvertFromTimeZoneToUtc(It.IsAny<string>(), It.IsAny<DateTime>()))
+                .Returns((string timeZone, DateTime date) => helper.ConvertFromTimeZoneToUtc(date, timeZone));
+            _timeZones.Setup(t => t.ConvertFromUtcToTimeZone(It.IsAny<string>(), It.IsAny<DateTime>()))
+                .Returns((string timeZone, DateTime date) => helper.ConvertFromUtcToTimeZone(date, timeZone));
+
             _unitOfWork.Setup(u => u.Timesheets).Returns(_timesheets.Object);
             _service = new TimesheetsService(_timeZones.Object, _unitOfWork.Object, _logger.Object);
 
@@ -43,6 +51,52 @@ namespace VontaGenta.Tests
             Assert.Empty(dto.List);
             VerifyLogged(LogLevel.Error, _exception);
             VerifyRolledBack();
+        }
+
+        [Theory]
+        [InlineData("Etc/UTC", "2026-12-23", "2026-12-23T00:00:00", "2026-12-23T23:59:59")]
+        [InlineData("Asia/Singapore", "2026-12-23", "2026-12-22T16:00:00", "2026-12-23T15:59:59")]
+        // The clocks change on these days, so they are 23 and 25 hours long
+        [InlineData("Europe/London", "2026-03-29", "2026-03-29T00:00:00", "2026-03-29T22:59:59")]
+        [InlineData("Europe/London", "2026-10-25", "2026-10-24T23:00:00", "2026-10-25T23:59:59")]
+        public async Task GetTimesheetsLooksUpTheDayInTheUsersTimeZone(string timeZoneId, string day, string utcFrom, string utcTo)
+        {
+            // A time on the chosen date is ignored
+            var chosen = ParseDate(day).AddHours(13);
+            SetUpList(ParseDate(utcFrom), ParseDate(utcTo));
+
+            var dto = await _service.GetTimesheets(OrgId, chosen, timeZoneId, UserId, CancellationToken.None);
+
+            Assert.Same(_timesheet, Assert.Single(dto.List));
+            Assert.Equal(ParseDate(day), dto.FromDate);
+        }
+
+        [Fact]
+        public async Task GetTimesheetsDefaultsToTheUsersToday()
+        {
+            // Already the 24th for the user, but still the 23rd in UTC
+            _timeZones.Setup(t => t.ConvertFromUtcToTimeZone("Asia/Singapore", It.IsAny<DateTime>()))
+                .Returns(new DateTime(2026, 12, 24, 7, 0, 0));
+            SetUpList(new(2026, 12, 23, 16, 0, 0), new(2026, 12, 24, 15, 59, 59));
+
+            var dto = await _service.GetTimesheets(OrgId, null, "Asia/Singapore", UserId, CancellationToken.None);
+
+            Assert.Same(_timesheet, Assert.Single(dto.List));
+            Assert.Equal(new DateTime(2026, 12, 24), dto.FromDate);
+        }
+
+        [Theory]
+        [InlineData(null, "2026-12-24T07:05:09")]
+        [InlineData("2026-12-24", "2026-12-24T07:05:09")]
+        [InlineData("2026-12-20", "2026-12-20T07:05:09")]
+        public void ANewTimesheetStartsOnTheChosenDayAtTheUsersCurrentTime(string? date, string start)
+        {
+            _timeZones.Setup(t => t.ConvertFromUtcToTimeZone("Asia/Singapore", It.IsAny<DateTime>()))
+                .Returns(new DateTime(2026, 12, 24, 7, 5, 9, 123));
+
+            var dto = _service.GetNewTimesheet(UserId, "Asia/Singapore", date == null ? null : ParseDate(date));
+
+            Assert.Equal(ParseDate(start), dto.Timesheet.DateTimeStart);
         }
 
         [Fact]
@@ -203,6 +257,12 @@ namespace VontaGenta.Tests
         }
 
         // The exception was logged once, at this level, and nothing else was logged
+        private static DateTime ParseDate(string date) => DateTime.Parse(date, CultureInfo.InvariantCulture);
+
+        private void SetUpList(DateTime utcFrom, DateTime utcTo) =>
+            _timesheets.Setup(r => r.GetTimesheetsForOrgAndUser(OrgId, UserId, utcFrom, utcTo, It.IsAny<CancellationToken>(), null))
+                .ReturnsAsync([_timesheet]);
+
         private void VerifyLogged(LogLevel level, Exception exception)
         {
             _logger.Verify(l => l.Log(level, It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(), exception,
