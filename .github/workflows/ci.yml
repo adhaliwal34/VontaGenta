@@ -1,0 +1,159 @@
+# Checks every pull request, and main after each merge.
+#
+# It needs no secrets, so it's safe to run on pull requests from forks. Actions
+# are pinned to commit SHAs because a tag can be moved to different code.
+# Dependabot (.github/dependabot.yml) proposes updates to them.
+#
+# There are no path filters: a required check that's skipped by one never
+# reports a result, which would block the pull request.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run it replaces. Runs on main finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  dotnet:
+    name: .NET build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    # Exists only for this job, so the password isn't a secret
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Warnings include analyzer findings and packages with known vulnerabilities
+      - name: Build, treating warnings as errors
+        run: dotnet build VontaGenta.sln -warnaserror
+
+      - name: Check formatting
+        run: dotnet format VontaGenta.sln --no-restore --verify-no-changes
+
+      # The database tests fail in CI if PGUSER is missing, rather than being skipped
+      - name: Run the unit and database tests
+        run: dotnet test VontaGenta.sln --no-build
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: postgres
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install the Python packages
+        run: python -m pip install -r tests/VontaGenta.Web.AcceptanceTests/requirements.txt
+
+      - name: Create the HTTPS development certificate
+        run: dotnet dev-certs https
+
+      # There are no appsettings files here, so the Serilog settings send the
+      # app's warnings and errors to its console, which the tests save in reports/
+      - name: Run the browser tests
+        run: python tests/VontaGenta.Web.AcceptanceTests/run_tests.py
+        env:
+          PGHOST: localhost
+          PGPORT: "5432"
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          Serilog__Using__0: Serilog.Sinks.Console
+          Serilog__MinimumLevel: Warning
+          Serilog__WriteTo__0__Name: Console
+          # webdriver-manager looks up the Firefox driver on the GitHub API,
+          # which limits anonymous requests. This token can only read the repo.
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Upload the test report and app log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-test-reports
+          path: tests/VontaGenta.Web.AcceptanceTests/reports/
+          retention-days: 7
+
+  terraform:
+    name: Terraform validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.3"
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive -diff infra
+
+      # Neither command signs in to Azure or reads any state
+      - name: Validate
+        run: |
+          terraform -chdir=infra/terraform init -backend=false -lockfile=readonly
+          terraform -chdir=infra/terraform validate
