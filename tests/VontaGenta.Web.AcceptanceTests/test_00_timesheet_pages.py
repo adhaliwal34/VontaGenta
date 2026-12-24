@@ -338,6 +338,18 @@ def test_timesheet_ending_before_it_starts_shows_an_error(user_driver, app_url, 
     assert "End time cannot be less than the start time." in result["text"]
     assert count_timesheets_named(test_db, name) == 0
 
+@pytest.mark.requiresDb
+@pytest.mark.parametrize("action", ["Create", "Edit"])
+def test_timesheet_without_a_project_shows_an_error(user_driver, app_url, seeded_data, test_db, action):
+    path = "/Timesheets/Create" if action == "Create" else f"/Timesheets/Edit/{seeded_data.timesheet_id}"
+    name = f"pytest {action} without a project"
+    fields = valid_form_fields(seeded_data, name) | {"ProjectID": "0"}
+    result = post_from_browser(user_driver, app_url, path, fields)
+
+    assert urlsplit(result["url"]).path == path, result["url"]
+    assert "A project must be set." in result["text"]
+    assert count_timesheets_named(test_db, name) == 0
+
 
 # --- Row level security: a timesheet in another of the user's orgs ---
 
