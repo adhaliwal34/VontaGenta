@@ -111,20 +111,20 @@ namespace VontaGenta.Controllers
 
             if (!dto.IsSuccess)
             {
+                SetError(dto.AppError);
+
                 var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
 
-                // TODO ensure model errors not overwritten.
+                // Show the form again with the user's input, even if the client list can't be loaded.
                 if (!string.IsNullOrEmpty(errors))
                 {
                     SetError(errors);
                 }
 
-                SetError(dto.AppError);
+                return View(vm);
             }
-            else
-            {
-                SetStatus(dto.Status);
-            }
+
+            SetStatus(dto.Status);
 
             return RedirectToAction(nameof(Index));
         }
@@ -173,17 +173,17 @@ namespace VontaGenta.Controllers
 
                 var dto = await _projectsService.UpdateProject(ActiveOrg.ID, editedProject, CurrentUser.Id, ct);
 
-                if (!dto.IsSuccess)
+                if (dto.IsSuccess)
                 {
-                    SetError(dto.AppError);
+                    SetStatus(dto.Status);
+
                     return RedirectToAction(nameof(Index));
                 }
 
-                SetStatus(dto.Status);
-
-                return RedirectToAction(nameof(Index));
+                SetError(dto.AppError);
             }
 
+            // Show the form again with the user's input, even if the client list can't be loaded.
             var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
 
             if (!string.IsNullOrEmpty(errors))
