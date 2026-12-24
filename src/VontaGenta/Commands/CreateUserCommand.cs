@@ -30,6 +30,7 @@ namespace VontaGenta.Commands
             await using var scope = services.CreateAsyncScope();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             var timeZonesRepo = scope.ServiceProvider.GetRequiredService<IAppTimeZonesRepo>();
+            var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(CreateUserCommand));
 
             var email = Prompt("Email");
             var firstNames = Prompt("First names");
@@ -41,8 +42,17 @@ namespace VontaGenta.Commands
                 zoneId = DefaultTimeZone;
             }
 
-            // The repo logs and swallows database errors, returning an empty list.
-            var timeZones = await timeZonesRepo.GetTimeZones(ct);
+            List<AppTimeZone> timeZones;
+            try
+            {
+                timeZones = await timeZonesRepo.GetTimeZones(ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Error getting time zones");
+                timeZones = [];
+            }
+
             if (timeZones.Count == 0)
             {
                 await Console.Error.WriteLineAsync("Couldn't read time zones from the database. Check the connection string and that the schema and seed data are loaded.");
