@@ -59,6 +59,11 @@ namespace VontaGenta.Services
             }
         }
 
+        public DateTime ConvertFromTimeZoneToUtc(string timeZone, DateTime timeZoneDateTime)
+        {
+            return _appTimeZonesHelper.ConvertFromTimeZoneToUtc(timeZoneDateTime, timeZone);
+        }
+
         public void ConvertFromTimeZoneToUtc(string timeZone, IHasDateTimeStartAndEnd item)
         {
             if (item == null)

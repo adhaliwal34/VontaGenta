@@ -25,25 +25,26 @@ namespace VontaGenta.Services
 
         public async Task<GetTimesheetsDTO> GetTimesheets(int activeOrgId, DateTime? fromDate, string timeZoneId, string userId, CancellationToken ct)
         {
+            // The day is in the user's time zone. Use today if none was chosen.
+            var day = fromDate == null || fromDate == DateTime.MinValue
+                ? _appTimeZonesService.ConvertFromUtcToTimeZone(timeZoneId, DateTime.UtcNow).Date
+                : fromDate.Value.Date;
+
             var dto = new GetTimesheetsDTO
             {
-                FromDate = fromDate
+                FromDate = day
             };
 
-            if (dto.FromDate == null || dto.FromDate == DateTime.MinValue)
-            {
-                var today = DateTime.UtcNow;
-                dto.FromDate = new DateTime(today.Year, today.Month, today.Day, 0, 0, 0);
-            }
-
-            var to = dto.FromDate.Value.AddHours(23).AddMinutes(59).AddSeconds(59);
+            // Timesheets are stored in UTC. Convert both midnights, because a day is 23 or 25 hours long when the clocks change.
+            var utcFrom = _appTimeZonesService.ConvertFromTimeZoneToUtc(timeZoneId, day);
+            var utcTo = _appTimeZonesService.ConvertFromTimeZoneToUtc(timeZoneId, day.AddDays(1)).AddSeconds(-1);
 
             try
             {
                 await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
-                // The user's own timesheets in the period.
-                dto.List = await _unitOfWork.Timesheets.GetTimesheetsForOrgAndUser(activeOrgId, userId, dto.FromDate.Value, to, ct);
+                // The user's own timesheets on the day.
+                dto.List = await _unitOfWork.Timesheets.GetTimesheetsForOrgAndUser(activeOrgId, userId, utcFrom, utcTo, ct);
                 await _unitOfWork.CommitAsync(ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -170,14 +171,14 @@ namespace VontaGenta.Services
             return dto;
         }
 
-        public GetTimesheetDTO GetNewTimesheet(string userId, string timeZoneId, DateTime? start)
+        public GetTimesheetDTO GetNewTimesheet(string userId, string timeZoneId, DateTime? startDate)
         {
-            var now = start ?? DateTime.UtcNow;
-            now = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, DateTimeKind.Unspecified);  // necessary to discard the milliseconds and the Z letter.
+            // Start at the current time on the given date, or today. Both are in the user's time zone.
+            var userNow = _appTimeZonesService.ConvertFromUtcToTimeZone(timeZoneId, DateTime.UtcNow);
+            var day = startDate ?? userNow;
+            var start = new DateTime(day.Year, day.Month, day.Day, userNow.Hour, userNow.Minute, userNow.Second, DateTimeKind.Unspecified);
 
-            var timesheet = new Timesheet { DateTimeStart = now, AppUserID = userId };
-
-            _appTimeZonesService.ConvertFromUtcToTimeZone(timeZoneId, timesheet);
+            var timesheet = new Timesheet { DateTimeStart = start, AppUserID = userId };
 
             return new GetTimesheetDTO { Timesheet = timesheet };
         }

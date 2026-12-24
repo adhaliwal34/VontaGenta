@@ -14,6 +14,7 @@ namespace VontaGenta.Data
         }
 
         // Only the user's own timesheets. Other users' timesheets in the org are not listed.
+        // The from and to dates are in UTC, like the columns.
         public async Task<List<Timesheet>> GetTimesheetsForOrgAndUser(int activeOrgId, string userId, DateTime fromDate, DateTime toDate, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             var tran = tx ?? Transaction;

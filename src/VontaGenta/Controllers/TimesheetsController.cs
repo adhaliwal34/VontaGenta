@@ -68,30 +68,19 @@ namespace VontaGenta.Controllers
         // GET: Timesheets/Create
         public async Task<IActionResult> Create(DateTime? filterByDate, CancellationToken ct)
         {
-
-            var utcNow = DateTime.UtcNow;
-
-            // Always use the UTC now time to populate the start time.
-            // This will display a sensible time for the user in their time zone. If midnight UTC time is used it could convert to the previous day in the user's time zone. If user's time zone is behind UTC.
-            // If user is viewing today's date then use UTC now to populate the start date and time, otherwise populate the start date from the date viewed and leave the time as the UTC now time.
-            var vm = new TimesheetFormViewModel
-            {
-                FilterByDate = filterByDate ?? utcNow,
-                DateStart = filterByDate == null || filterByDate.Value.Date == utcNow.Date ? utcNow : new DateTime(filterByDate.Value.Year, filterByDate.Value.Month, filterByDate.Value.Day, utcNow.Hour, utcNow.Minute, utcNow.Second),
-            };
-
-            if (filterByDate == null)
-            {
-                filterByDate = utcNow;
-            }
-
-            var dto = _timesheetsService.GetNewTimesheet(CurrentUser.Id, CurrentUser.TimeZone.ZoneId, vm.DateStart);
+            var dto = _timesheetsService.GetNewTimesheet(CurrentUser.Id, CurrentUser.TimeZone.ZoneId, filterByDate);
 
             if (!dto.IsSuccess)
             {
                 SetError(dto.AppError);
                 return RedirectToAction(nameof(Index), new { filterByDate });
             }
+
+            var vm = new TimesheetFormViewModel
+            {
+                // Go back to the day the new timesheet starts on
+                FilterByDate = dto.Timesheet.DateTimeStart.Date
+            };
 
             dto.Timesheet.MapTo(vm);
 
