@@ -21,4 +21,9 @@
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Lets the unit tests set CurrentUser and ActiveOrg on controllers. -->
+    <InternalsVisibleTo Include="VontaGenta.Tests" />
+  </ItemGroup>
+
 </Project>

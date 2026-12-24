@@ -305,6 +305,9 @@ def test_project_with_a_missing_client_is_not_saved(user_driver, app_url, test_d
     result = post_from_browser(user_driver, app_url, path, fields)
 
     assert "Error: Client not found" in result["text"]
+    # The form is shown again with the user's input
+    assert urlsplit(result["url"]).path == path, result["url"]
+    assert f'value="{name}"' in result["text"]
     with admin_connect(test_db.name) as conn:
         assert conn.execute("SELECT 1 FROM projects WHERE name = %s", (name,)).fetchone() is None
 
@@ -338,7 +341,7 @@ def test_edit_post_for_other_org_project_is_rejected(user_driver, app_url, seede
     result = post_from_browser(user_driver, app_url, f"/Projects/Edit/{project_id}",
                                valid_edit_fields(seeded_data, "pytest hijacked project"))
 
-    assert urlsplit(result["url"]).path == "/Projects", result["url"]
+    assert urlsplit(result["url"]).path == f"/Projects/Edit/{project_id}", result["url"]
     assert "Not found" in result["text"]
     assert get_project_name(test_db, project_id) == OTHER_ORG_PROJECT_NAME
 
