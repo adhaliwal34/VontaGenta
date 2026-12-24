@@ -32,7 +32,7 @@ namespace VontaGenta.Tests
 
             var httpContext = new DefaultHttpContext();
             using var controller = new OrgsController(orgsService.Object, Mock.Of<IUserOrgsService>(),
-                appUserRepo.Object, invitesService.Object, Mock.Of<ICurrenciesService>())
+                appUserRepo.Object, invitesService.Object)
             {
                 ControllerContext = new ControllerContext { HttpContext = httpContext },
                 TempData = new TempDataDictionary(httpContext, Mock.Of<ITempDataProvider>()),

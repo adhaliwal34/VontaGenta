@@ -12,10 +12,4 @@ namespace VontaGenta.Services
             List = new List<Currency>();
         }
     }
-
-    public class GetCurrencyDTO : RequestStatus
-    {
-        public Currency Currency { get; set; }
-    }
-
 }
