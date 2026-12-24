@@ -146,29 +146,29 @@ def logged_in_driver(request, app_url, credentials):
     """Opens a browser, logs in, yields the driver, then logs out and closes it."""
     driver = start_browser(request.config.getoption("--browser").lower(), request.config.getoption("--headed"))
 
-    driver.get(f"{app_url}/Identity/Account/Login")
-
-    # Define a timeout (e.g., maximum 10 seconds)
-    wait = WebDriverWait(driver, timeout=10)
-
-    # Wait until the input is visible and clickable
-    email_input = wait.until(
-        EC.element_to_be_clickable((By.NAME, "Input.Email"))
-    )
-
-    email_input.send_keys(credentials.email)
-    driver.find_element(By.NAME, "Input.Password").send_keys(credentials.password)
-    driver.find_element(By.CSS_SELECTOR, "button[type=submit]").click()
-
     try:
+        driver.get(f"{app_url}/Identity/Account/Login")
+
+        # Define a timeout (e.g., maximum 10 seconds)
+        wait = WebDriverWait(driver, timeout=10)
+        logout_button = EC.element_to_be_clickable((By.XPATH, "//button[text()='Logout']"))
+
+        # Wait until the input is visible and clickable
+        email_input = wait.until(
+            EC.element_to_be_clickable((By.NAME, "Input.Email"))
+        )
+
+        email_input.send_keys(credentials.email)
+        driver.find_element(By.NAME, "Input.Password").send_keys(credentials.password)
+        driver.find_element(By.CSS_SELECTOR, "button[type=submit]").click()
+
+        # Opening another page before the login finishes could cancel it
+        wait.until(logout_button, f"The login as {credentials.email} didn't finish")
+
         yield driver
 
         # Logout
-        logout_link = wait.until(
-            EC.element_to_be_clickable((By.XPATH, "//button[text()='Logout']"))
-        )
-
-        logout_link.click()
+        wait.until(logout_button).click()
 
         wait.until(
             EC.element_to_be_clickable((By.XPATH, "//a[starts-with(@href, '/Identity/Account/Login')]"))
