@@ -151,6 +151,10 @@ The xUnit tests are in [tests/VontaGenta.Tests](tests/VontaGenta.Tests):
    dotnet test VontaGenta.sln
    ```
 
+The same command runs the database tests in [tests/VontaGenta.DbTests](tests/VontaGenta.DbTests), which check the row level security policies. They need the `PGHOST`, `PGPORT`, `PGUSER` and `PGPASSWORD` environment variables for a PostgreSQL superuser, and are skipped without `PGUSER`. The browser tests are described in [their own README](tests/VontaGenta.Web.AcceptanceTests/README.md).
+
+[GitHub Actions](.github/workflows/ci.yml) runs all of these on every pull request and on `main`, along with a format check and Terraform validation. It treats build warnings as errors and fails if the database tests can't run.
+
 ## Deploying to Azure
 
 Terraform for App Service, PostgreSQL Flexible Server and Key Vault, plus
