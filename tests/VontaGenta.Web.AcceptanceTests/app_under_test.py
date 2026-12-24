@@ -110,7 +110,7 @@ def check_server():
 def create_throwaway_database(migrations_dll):
     """Creates a database, its owner and app roles, and runs the migrations as the owner.
 
-    The app role gets the same grants as DatabaseSetup/03-app-user.sql. It
+    The app role gets the same grants as DatabaseSetup/02-app-user.sql. It
     doesn't own the tables and isn't a superuser, so row level security applies
     to it as it does in production.
     """
@@ -136,11 +136,14 @@ def create_throwaway_database(migrations_dll):
 
         with admin_connect(db.name) as conn:
             conn.execute(sql.SQL("GRANT ALL ON SCHEMA public TO {}").format(owner))
-            run_migrations(migrations_dll, db)
+            # The app role gets access to the tables as the migrations create them
             conn.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(app))
-            conn.execute(sql.SQL(
-                "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {}").format(app))
-            conn.execute(sql.SQL("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {}").format(app))
+            default_privileges = sql.SQL("ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public ").format(owner)
+            conn.execute(default_privileges + sql.SQL(
+                "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {}").format(app))
+            conn.execute(default_privileges + sql.SQL("GRANT USAGE, SELECT ON SEQUENCES TO {}").format(app))
+
+        run_migrations(migrations_dll, db)
     except BaseException:
         drop_throwaway_database(db)
         raise

@@ -24,8 +24,16 @@ See [CLAUDE.md](CLAUDE.md) for a fuller description.
 Prerequisites: the .NET SDK pinned in [global.json](global.json) and PostgreSQL.
 
 1. Set up Postgres (an example is given below).
-2. Copy `src/VontaGenta/appsettings.example.json` to `src/VontaGenta/appsettings.json` (and `appsettings.Development.json` if you want) and fill in your connection string (using the `vonta_genta_app_user` and its password), AWS SES credentials and hCaptcha site key and secret. These files are gitignored, so keep secrets out of tracked files.
-3. Run the app:
+2. Create the tables and seed data by running the migrations, from the repo root in PowerShell:
+
+   ```powershell
+   $env:VONTA_MIGRATIONS_CONNECTION_STRING = "Host=<host>;Database=vonta_genta_db;Username=vonta_genta_db_user;Password=<VONTA_DB_USER_PASSWORD>"
+   dotnet run --project src/VontaGenta.Migrations
+   ```
+
+   This connects as `vonta_genta_db_user`, which owns the tables. The app uses `vonta_genta_app_user`, which doesn't, so don't put this connection string in the app's settings. Run the command again whenever `DatabaseSetup/migrations` has new scripts. It only runs the ones the database hasn't had.
+3. Copy `src/VontaGenta/appsettings.example.json` to `src/VontaGenta/appsettings.json` (and `appsettings.Development.json` if you want) and fill in your connection string (using the `vonta_genta_app_user` and its password), AWS SES credentials and hCaptcha site key and secret. These files are gitignored, so keep secrets out of tracked files.
+4. Run the app:
 
    ```bash
    dotnet run --project src/VontaGenta/VontaGenta.csproj
@@ -104,10 +112,7 @@ These are the steps for creating a Postgres DB in a docker container in a Ubuntu
    ```bash
    sudo docker run --name vonta_postgres --env-file /vonta-db-setup/.env \
      -v /vonta-db-setup/01-init-db.sql:/docker-entrypoint-initdb.d/01-init-db.sql:ro \
-     -v /vonta-db-setup/02-schema-and-seed.sql:/docker-entrypoint-initdb.d/02-schema-and-seed.sql:ro \
-     -v /vonta-db-setup/03-app-user.sql:/docker-entrypoint-initdb.d/03-app-user.sql:ro \
-     -v /vonta-db-setup/migrations/0001_initial_schema.sql:/vonta-sql/0001_initial_schema.sql:ro \
-     -v /vonta-db-setup/migrations/0002_seed_data.sql:/vonta-sql/0002_seed_data.sql:ro \
+     -v /vonta-db-setup/02-app-user.sql:/docker-entrypoint-initdb.d/02-app-user.sql:ro \
      -v pg_data:/var/lib/postgresql \
      -p 5432:5432 --restart always -d postgres:18
    ```
@@ -120,17 +125,17 @@ The `-p 5432:5432` option exposes Postgres to all the VM's network interfaces. R
 
 ### Example of starting with a clean Postgres db
 
-If you already have a Postgres db set up as described in the "Example Postgres setup" section and you want a fresh db, for example after a schema change, follow these instructions. They drop all data, including users and orgs.
+If you already have a Postgres db set up as described in the "Example Postgres setup" section and you want a fresh db, follow these instructions. You don't need to for a schema change, because the migrations update the db you have. These steps drop all data, including users and orgs.
 
 1. Start the VM using `vagrant up`
 2. SSH to the VM using `vagrant ssh`
-3. Run the rebuild script. It asks before deleting anything (pass `--yes` to skip the question), recreates the container from the SQL files in `DatabaseSetup`, and waits for the init scripts to finish:
+3. Run the rebuild script. It asks before deleting anything (pass `--yes` to skip the question), recreates the container with an empty database and its roles, and waits for the init scripts to finish:
 
    ```bash
    sudo bash /vonta-db-setup/rebuild-dev-db.sh
    ```
 
-   Then create your users again with the `create-dev-users` or `create-user` command from the "Getting started" section.
+   Then run the migrations and create your users again with the `create-dev-users` or `create-user` command, as in the "Getting started" section.
 
 To do the same by hand instead of step 3:
 

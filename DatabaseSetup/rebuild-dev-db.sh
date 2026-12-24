@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Rebuilds the local development database in Docker from the schema and seed.
+# Recreates the local development database in Docker, empty.
 #
 # Deletes the vonta_postgres container and the pg_data volume, which drops ALL
 # data (users and orgs included), then starts a new container. On an empty
-# volume Postgres runs 01-init-db.sql, 02-schema-and-seed.sql and
-# 03-app-user.sql, so the database is built from the SQL files next to this
-# script. Same steps as "Example Postgres setup" in the README.
+# volume Postgres runs 01-init-db.sql and 02-app-user.sql, which create the
+# database and its roles. Same steps as "Example Postgres setup" in the README.
+# Afterwards, run the migrations from your machine to create the tables.
 #
 # Run it where Docker runs (for example inside the Vagrant VM):
 #   sudo bash /vonta-db-setup/rebuild-dev-db.sh       # asks before deleting
@@ -51,10 +51,7 @@ echo "Starting a new $container container"
 docker volume create "$volume" > /dev/null
 docker run --name "$container" --env-file "$setup_dir/.env" \
   -v "$setup_dir/01-init-db.sql:/docker-entrypoint-initdb.d/01-init-db.sql:ro" \
-  -v "$setup_dir/02-schema-and-seed.sql:/docker-entrypoint-initdb.d/02-schema-and-seed.sql:ro" \
-  -v "$setup_dir/03-app-user.sql:/docker-entrypoint-initdb.d/03-app-user.sql:ro" \
-  -v "$setup_dir/migrations/0001_initial_schema.sql:/vonta-sql/0001_initial_schema.sql:ro" \
-  -v "$setup_dir/migrations/0002_seed_data.sql:/vonta-sql/0002_seed_data.sql:ro" \
+  -v "$setup_dir/02-app-user.sql:/docker-entrypoint-initdb.d/02-app-user.sql:ro" \
   -v "$volume:/var/lib/postgresql" \
   -p 5432:5432 --restart always -d "$image" > /dev/null
 
@@ -67,8 +64,10 @@ for _ in $(seq 1 120); do
   fi
   if docker logs "$container" 2>&1 | grep -q "PostgreSQL init process complete"; then
     if docker exec "$container" pg_isready -q; then
-      echo "Database rebuilt. Next, from the repo root on your machine, create the users in"
-      echo "the DevUsers list in appsettings.Development.json (see the README):"
+      echo "Empty database created. Next, from the repo root on your machine, set"
+      echo "VONTA_MIGRATIONS_CONNECTION_STRING (see the README) and create the tables:"
+      echo "  dotnet run --project src/VontaGenta.Migrations"
+      echo "Then create the users in the DevUsers list in appsettings.Development.json:"
       echo "  dotnet run --project src/VontaGenta/VontaGenta.csproj -- create-dev-users"
       echo "or create one user by answering questions:"
       echo "  dotnet run --project src/VontaGenta/VontaGenta.csproj -- create-user"

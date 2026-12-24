@@ -11,7 +11,7 @@ resource "random_password" "db_owner" {
   override_special = "-_.~"
 }
 
-# Least-privilege login the web app uses (matches DatabaseSetup/03-app-user.sql).
+# Least-privilege login the web app uses (matches DatabaseSetup/02-app-user.sql).
 resource "random_password" "db_app" {
   length           = 32
   special          = true

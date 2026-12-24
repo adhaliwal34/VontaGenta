@@ -16,7 +16,7 @@ namespace VontaGenta.DbTests
     /// PGPORT, PGUSER, PGPASSWORD), as in the acceptance tests. The fixture
     /// creates a database, a role that owns it and a role for the app, and runs the
     /// migrations as the owner. The app role has the same grants as in
-    /// DatabaseSetup/03-app-user.sql. It doesn't own the tables, and neither role is
+    /// DatabaseSetup/02-app-user.sql. It doesn't own the tables, and neither role is
     /// a superuser, so permissions and row level security work as they do in
     /// production. Everything is dropped at the end of the run.
     ///
@@ -168,6 +168,12 @@ namespace VontaGenta.DbTests
                 await conn.OpenAsync();
                 await conn.ExecuteAsync($"GRANT ALL ON SCHEMA public TO {_ownerRole}");
 
+                // The same as DatabaseSetup/02-app-user.sql. The app role gets access
+                // to the tables as the migrations create them.
+                await conn.ExecuteAsync($"GRANT USAGE ON SCHEMA public TO {AppRole}");
+                await conn.ExecuteAsync($"ALTER DEFAULT PRIVILEGES FOR ROLE {_ownerRole} IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {AppRole}");
+                await conn.ExecuteAsync($"ALTER DEFAULT PRIVILEGES FOR ROLE {_ownerRole} IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO {AppRole}");
+
                 var ownerConnectionString = new NpgsqlConnectionStringBuilder(AdminConnectionString(DatabaseName))
                 {
                     Username = _ownerRole,
@@ -181,11 +187,6 @@ namespace VontaGenta.DbTests
                     throw new InvalidOperationException(
                         $"Migration {result.ErrorScript?.Name} failed: {result.Error.Message}", result.Error);
                 }
-
-                // The same grants as DatabaseSetup/03-app-user.sql
-                await conn.ExecuteAsync($"GRANT USAGE ON SCHEMA public TO {AppRole}");
-                await conn.ExecuteAsync($"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {AppRole}");
-                await conn.ExecuteAsync($"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {AppRole}");
             }
         }
 

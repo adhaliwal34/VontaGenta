@@ -36,13 +36,15 @@ namespace VontaGenta.DbTests
         [Fact]
         public async Task AppRoleCantUseTheJournal()
         {
+            await using var conn = await OpenAsync(_connectionString);
+            // As in DatabaseSetup/02-app-user.sql, limited to the public schema
+            await conn.ExecuteAsync($"GRANT USAGE ON SCHEMA public TO {db.AppRole}");
+            await conn.ExecuteAsync($"ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {db.AppRole}");
+
             Assert.True(Migrator.Run(_connectionString, new NoOpUpgradeLog()).Successful);
 
-            await using var conn = await OpenAsync(_connectionString);
-            // The same grants as DatabaseSetup/03-app-user.sql
-            await conn.ExecuteAsync($"GRANT USAGE ON SCHEMA public TO {db.AppRole}");
-            await conn.ExecuteAsync($"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {db.AppRole}");
-
+            Assert.True(await conn.ExecuteScalarAsync<bool>(
+                "SELECT has_table_privilege(@Role, 'public.clients', 'SELECT')", new { Role = db.AppRole }));
             var hasAccess = await conn.ExecuteScalarAsync<bool>(
                 "SELECT has_schema_privilege(@Role, @Schema, 'USAGE, CREATE')",
                 new { Role = db.AppRole, Schema = Migrator.JournalSchema });
