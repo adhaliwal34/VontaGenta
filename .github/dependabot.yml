@@ -1,0 +1,11 @@
+# Keeps the actions in .github/workflows up to date. They're pinned to commit
+# SHAs, so they don't pick up fixes by themselves.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

@@ -9,7 +9,8 @@ Each run creates its own PostgreSQL database, starts its own copy of the app aga
 - Python 3.13 (3.11 or later should work), with the packages in [requirements.txt](requirements.txt) installed in a virtual environment. pytest 9 is the first version that reads `pytest.toml`.
 - Firefox, Chrome or Edge. `webdriver-manager` downloads the matching driver on the first run.
 - The .NET SDK that VontaGenta needs (see `global.json` at the repo root)
-- `src/VontaGenta/appsettings.Development.json` set up in this repo. The app runs with the Development settings, except for the connection string and the address it listens on, which the tests replace.
+- The ASP.NET Core HTTPS development certificate (`dotnet dev-certs https`), unless your settings give the `Https` endpoint its own.
+- Optionally, `src/VontaGenta/appsettings.Development.json`. If it exists, the app runs with its settings, except for the ones the tests replace, such as the connection string and the address it listens on. Without any `appsettings` files the tests should still run, but the app logs nothing unless you set Serilog up with environment variables, as [the CI workflow](../../.github/workflows/ci.yml) does.
 - A running PostgreSQL server and a superuser login for it, such as `postgres`. Use a server meant for development or testing.
 
 Create a virtual environment in `.venv` (gitignored) in this folder and install the packages into it. In PowerShell, from this folder:
