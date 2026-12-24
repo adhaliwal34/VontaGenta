@@ -13,6 +13,7 @@ level security tests use extra records created by the rls_timesheets fixture:
   timesheets.
 """
 
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from urllib.parse import urlsplit
@@ -341,6 +342,46 @@ def test_timesheet_ending_before_it_starts_shows_an_error(user_driver, app_url, 
     assert urlsplit(result["url"]).path == path, result["url"]
     assert "End time cannot be less than the start time." in result["text"]
     assert count_timesheets_named(test_db, name) == 0
+
+@pytest.mark.requiresDb
+@pytest.mark.parametrize("action", ["Create", "Edit"])
+@pytest.mark.parametrize("empty_field, message", [
+    ("TimeEnd", "Enter an end time, or clear the end date."),
+    ("DateEnd", "Enter an end date, or clear the end time."),
+])
+def test_timesheet_with_only_an_end_date_or_end_time_shows_an_error(
+        user_driver, app_url, seeded_data, test_db, action, empty_field, message):
+    path = "/Timesheets/Create" if action == "Create" else f"/Timesheets/Edit/{seeded_data.timesheet_id}"
+    name = f"pytest {action} without {empty_field}"
+    fields = valid_form_fields(seeded_data, name) | {empty_field: ""}
+    result = post_from_browser(user_driver, app_url, path, fields)
+
+    assert urlsplit(result["url"]).path == path, result["url"]
+    # The message is next to the empty field. cSpell:ignore valmsg
+    assert re.search(rf'data-valmsg-for="{empty_field}"[^>]*>{re.escape(message)}<', result["text"])
+    assert count_timesheets_named(test_db, name) == 0
+
+@pytest.mark.requiresDb
+def test_timesheet_with_an_unreadable_end_time_shows_one_error(user_driver, app_url, seeded_data, test_db):
+    name = "pytest unreadable end time"
+    fields = valid_form_fields(seeded_data, name) | {"TimeEnd": "abc"}
+    result = post_from_browser(user_driver, app_url, "/Timesheets/Create", fields)
+
+    assert "is not valid for End time" in result["text"]
+    assert "Enter an end time" not in result["text"]
+    assert count_timesheets_named(test_db, name) == 0
+
+@pytest.mark.requiresDb
+def test_timesheet_without_an_end_is_saved_as_open(user_driver, app_url, seeded_data, test_db):
+    name = "pytest open timesheet"
+    fields = valid_form_fields(seeded_data, name) | {"DateEnd": "", "TimeEnd": ""}
+    result = post_from_browser(user_driver, app_url, "/Timesheets/Create", fields)
+
+    assert "Item saved" in result["text"]
+    with admin_connect(test_db.name) as conn:
+        row = conn.execute("SELECT datetimeend FROM timesheets WHERE name = %s", (name,)).fetchone()
+        conn.execute("DELETE FROM timesheets WHERE name = %s", (name,))
+    assert row == (None,)
 
 @pytest.mark.requiresDb
 @pytest.mark.parametrize("action", ["Create", "Edit"])
