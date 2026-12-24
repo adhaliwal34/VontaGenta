@@ -8,7 +8,10 @@ namespace VontaGenta.Entities
         public int ID { get; set; }
         public string Name { get; set; }
         public string Description { get; set; }
+        /// <summary>The user who created the org.</summary>
         public string AppUserID { get; set; }
+        /// <summary>The org's admin. Always a member of the org.</summary>
+        public string AdminUserID { get; set; }
         [JsonIgnore]
         public virtual AppUser User { get; set; }
     }

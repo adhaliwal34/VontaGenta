@@ -48,6 +48,7 @@ namespace VontaGenta.Mapping
                 Name = source.Name,
                 Description = source.Description,
                 AppUserID = source.AppUserID,
+                AdminUserID = source.AdminUserID,
                 User = source.User
             };
         }

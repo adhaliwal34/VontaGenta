@@ -95,9 +95,11 @@ namespace VontaGenta.Data
 
             var tran = tx ?? Transaction;
 
-            var parameters = new { org.Name, org.Description, AppUserId = org.AppUserID };
-            var sql = @"INSERT INTO orgs (name, description, appuserid)
-                        VALUES (@Name, @Description, @AppUserID) RETURNING id;";
+            // The creator starts as the org's admin. The database checks at commit that the admin is a
+            // member, which the second insert makes them.
+            var parameters = new { org.Name, org.Description, org.AppUserID };
+            var sql = @"INSERT INTO orgs (name, description, appuserid, adminuserid)
+                        VALUES (@Name, @Description, @AppUserID, @AppUserID) RETURNING id;";
 
             var command = new CommandDefinition(
                 sql,
