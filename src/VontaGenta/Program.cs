@@ -50,6 +50,8 @@ builder.Services.AddCostCategoriesServices();
 
 builder.Services.AddCostEntriesServices();
 
+builder.Services.AddDevUsersServices();
+
 builder.Services.AddEmailsServices();
 
 builder.Services.AddHcaptchaServices();
@@ -71,6 +73,13 @@ var app = builder.Build();
 if (CreateUserCommand.IsRequested(args))
 {
     Environment.ExitCode = await CreateUserCommand.RunAsync(app.Services);
+    return;
+}
+
+// `dotnet run -- create-dev-users` adds the users listed in configuration, and exits.
+if (CreateDevUsersCommand.IsRequested(args))
+{
+    Environment.ExitCode = await CreateDevUsersCommand.RunAsync(app.Services);
     return;
 }
 

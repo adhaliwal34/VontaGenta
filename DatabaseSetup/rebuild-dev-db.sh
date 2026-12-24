@@ -67,7 +67,10 @@ for _ in $(seq 1 120); do
   fi
   if docker logs "$container" 2>&1 | grep -q "PostgreSQL init process complete"; then
     if docker exec "$container" pg_isready -q; then
-      echo "Database rebuilt. Next, create a user from the repo root on your machine:"
+      echo "Database rebuilt. Next, from the repo root on your machine, create the users in"
+      echo "the DevUsers list in appsettings.Development.json (see the README):"
+      echo "  dotnet run --project src/VontaGenta/VontaGenta.csproj -- create-dev-users"
+      echo "or create one user by answering questions:"
       echo "  dotnet run --project src/VontaGenta/VontaGenta.csproj -- create-user"
       exit 0
     fi

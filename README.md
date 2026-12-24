@@ -41,6 +41,46 @@ With registration off, you don't need the `AWS` or `Hcaptcha` settings. Create a
 
 The command asks for an email address, a name, a time zone and a password, then adds a user with a confirmed email address to the database in `ConnectionStrings:ApplicationDbContext`. ASP.NET Identity hashes the password, as it does on the Register page. Sign in, then create an org.
 
+For local development, you can create several users and their orgs in one go. Add a `DevUsers` list to `src/VontaGenta/appsettings.Development.json`:
+
+   ```json
+   "DevUsers": [
+     {
+       "Email": "admin@example.com",
+       "FirstNames": "Ada",
+       "LastName": "Admin",
+       "Password": "your-dev-password",
+       "TimeZone": "Europe/London",
+       "Org": "Dev Org"
+     },
+     {
+       "Email": "finance@example.com",
+       "FirstNames": "Fin",
+       "LastName": "Member",
+       "Password": "your-dev-password",
+       "Org": "Dev Org",
+       "Finance": true
+     }
+   ]
+   ```
+
+Then run:
+
+   ```bash
+   dotnet run --project src/VontaGenta/VontaGenta.csproj -- create-dev-users
+   ```
+
+- Every user needs `Email`, `FirstNames`, `LastName` and `Password`. Passwords must have at least six characters, with an upper case letter, a lower case letter, a digit and a symbol. Don't use a password you use anywhere else, because the file isn't encrypted.
+- `TimeZone` is an IANA ID, and is `Europe/London` if you leave it out.
+- The first user listed for a new `Org` creates it and becomes its admin, and the others join as members. Without an `Org`, the user isn't in any org.
+- `"Finance": true` gives the user the finance role when they join. The org's admin doesn't need it.
+- Users, orgs and memberships that already exist aren't changed, so you can add to the list and run the command again.
+- If any entry isn't valid, the command lists the problems and changes nothing.
+
+Keep the list in that one file. .NET merges lists from different settings files by position, which would mix up the users.
+
+The command only runs in the Development environment, which `dotnet run` uses by default.
+
 ### Example Postgres setup
 
 These are the steps for creating a Postgres DB in a docker container in a Ubuntu VM that is run using VirtualBox and Vagrant. Any working Postgres instance will do. This is the setup AJ uses.
@@ -90,7 +130,7 @@ If you already have a Postgres db set up as described in the "Example Postgres s
    sudo bash /vonta-db-setup/rebuild-dev-db.sh
    ```
 
-   Then create a user again with the `create-user` command from the "Getting started" section.
+   Then create your users again with the `create-dev-users` or `create-user` command from the "Getting started" section.
 
 To do the same by hand instead of step 3:
 

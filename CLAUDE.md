@@ -62,6 +62,7 @@ Repos have no try/catch, so every exception reaches the caller. A repo returning
 - Serilog writes to `logs/` and is configured in `appsettings.json`.
 - Select lists for views are built by `ViewHelpers/SelectListHelpers.cs` via the `IHas*SelectLists` interfaces in `Models/Interfaces`.
 - Registration is gated by the `RegistrationEnabled` setting, and hCaptcha and AWS SES email are wired in via the `Hcaptcha` and `Emails` services.
+- `create-user` adds one user from console answers, and is also used by the browser tests and `infra/scripts/create-user.sh`. `create-dev-users` adds the users in the `DevUsers` configuration list with their orgs, for local development only, and refuses to run outside the Development environment. `DevUsersService` adds members without an invite or an admin check, so don't call it from a controller.
 - `appsettings.*` is gitignored and holds the local DB connection string, AWS SES credentials and the hCaptcha secret. A fresh clone has no config, so you must create it yourself. Keep secrets out of tracked files.
 
 ## Commits
