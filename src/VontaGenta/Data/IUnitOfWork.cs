@@ -15,6 +15,7 @@ namespace VontaGenta.Data
         IOrgsRepo Orgs { get; }
         IRevenuesRepo Revenues { get; }
         ITimesheetsRepo Timesheets { get; }
+        IUserOrgRolesRepo UserOrgRoles { get; }
         IUserOrgsRepo UserOrgs { get; }
 
         NpgsqlConnection Connection { get; }

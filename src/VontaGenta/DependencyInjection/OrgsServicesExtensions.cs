@@ -9,6 +9,7 @@ namespace VontaGenta.DependencyInjection
         {
             services.AddTransient<IOrgsRepo, OrgsRepo>();
             services.AddTransient<IOrgsService, OrgsService>();
+            services.AddTransient<IUserOrgRolesRepo, UserOrgRolesRepo>();
             services.AddTransient<IUserOrgsRepo, UserOrgsRepo>();
             services.AddTransient<IUserOrgsService, UserOrgsService>();
             services.AddTransient<IOrgInvitesRepo, OrgInvitesRepo>();

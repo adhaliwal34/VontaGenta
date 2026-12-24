@@ -8,9 +8,10 @@ namespace VontaGenta.DbTests
     {
         /// <summary>
         /// Tables with an orgid column that deliberately have no row level
-        /// security. They hold org membership, which is used to work out the active org.
+        /// security. They hold org membership and roles, which are used to work out the
+        /// active org and what the user can do in it.
         /// </summary>
-        private static readonly string[] OrgIdTablesWithoutRls = ["orginvites", "userorgs"];
+        private static readonly string[] OrgIdTablesWithoutRls = ["orginvites", "userorgroles", "userorgs"];
 
         [Fact]
         public async Task EveryRlsTableIsTested()

@@ -18,6 +18,7 @@ namespace VontaGenta.Data
         private readonly Lazy<IOrgsRepo> _lazyOrgs;
         private readonly Lazy<IRevenuesRepo> _lazyRevenues;
         private readonly Lazy<ITimesheetsRepo> _lazyTimesheets;
+        private readonly Lazy<IUserOrgRolesRepo> _lazyUserOrgRoles;
         private readonly Lazy<IUserOrgsRepo> _lazyUserOrgs;
 
         private NpgsqlConnection? _connection;
@@ -37,6 +38,7 @@ namespace VontaGenta.Data
         public IOrgsRepo Orgs => _lazyOrgs.Value;
         public IRevenuesRepo Revenues => _lazyRevenues.Value;
         public ITimesheetsRepo Timesheets => _lazyTimesheets.Value;
+        public IUserOrgRolesRepo UserOrgRoles => _lazyUserOrgRoles.Value;
         public IUserOrgsRepo UserOrgs => _lazyUserOrgs.Value;
 
         public UnitOfWork(IConfiguration config,
@@ -76,6 +78,9 @@ namespace VontaGenta.Data
 
             _lazyTimesheets = new Lazy<ITimesheetsRepo>(() =>
                 new TimesheetsRepo(this, loggerFactory.CreateLogger<TimesheetsRepo>()));
+
+            _lazyUserOrgRoles = new Lazy<IUserOrgRolesRepo>(() =>
+                new UserOrgRolesRepo(this, loggerFactory.CreateLogger<UserOrgRolesRepo>()));
 
             _lazyUserOrgs = new Lazy<IUserOrgsRepo>(() =>
                 new UserOrgsRepo(this, loggerFactory.CreateLogger<UserOrgsRepo>()));
