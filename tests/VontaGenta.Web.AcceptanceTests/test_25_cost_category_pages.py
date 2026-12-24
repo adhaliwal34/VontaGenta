@@ -1,4 +1,4 @@
-"""Cost category pages, including row level security.
+"""Cost category pages, including row level security and the admin-only rule.
 
 The first tests use the seeded cost category in the normal user's active org.
 The rest use extra records created by the rls_categories fixture for this module:
@@ -6,9 +6,12 @@ The rest use extra records created by the rls_categories fixture for this module
 - a second org the user is a member of but hasn't made active, with its own
   cost category. Cost categories are scoped to the active org, so the user must
   not see or change this category, even though they belong to its org.
-- a cost category in the user's active org created by the admin. Unlike
-  projects, any member of the org can edit or delete a cost category, so the
-  user can change it.
+- a cost category in the user's active org created by the admin user. The normal
+  user is that org's admin, so they can change it although they didn't create it.
+
+Only an org's admin can create, edit and delete its cost categories. For the
+last tests, the user_is_not_org_admin fixture makes the admin user the admin of
+the normal user's active org, so the normal user can only view them.
 """
 
 from dataclasses import dataclass
@@ -54,11 +57,30 @@ def rls_categories(test_db, seeded_data):
         cursor.execute("DELETE FROM orgs WHERE id = %s", (other_org_id,))
 
 
+@pytest.fixture
+def user_is_not_org_admin(test_db, seeded_data):
+    """Makes the admin user a member and the admin of the normal user's active org, for one test."""
+    with admin_connect(test_db.name) as conn, conn.transaction():
+        conn.execute("INSERT INTO userorgs (appuserid, orgid) VALUES (%s, %s)", (seeded_data.admin_id, seeded_data.org_id))
+        conn.execute("UPDATE orgs SET adminuserid = %s WHERE id = %s", (seeded_data.admin_id, seeded_data.org_id))
+
+    yield
+
+    with admin_connect(test_db.name) as conn, conn.transaction():
+        conn.execute("UPDATE orgs SET adminuserid = %s WHERE id = %s", (seeded_data.user_id, seeded_data.org_id))
+        conn.execute("DELETE FROM userorgs WHERE appuserid = %s AND orgid = %s", (seeded_data.admin_id, seeded_data.org_id))
+
+
 def get_category_name(test_db, category_id):
     """The cost category's name straight from the database, or None if it doesn't exist."""
     with admin_connect(test_db.name) as conn:
         row = conn.execute("SELECT name FROM costcategories WHERE id = %s", (category_id,)).fetchone()
     return row[0] if row else None
+
+
+def get_all_categories(test_db):
+    with admin_connect(test_db.name) as conn:
+        return conn.execute("SELECT id, name FROM costcategories ORDER BY id").fetchall()
 
 
 def wait_for_message(driver, text):
@@ -291,7 +313,7 @@ def test_delete_post_for_other_org_cost_category_is_rejected(user_driver, app_ur
     assert get_category_name(test_db, category_id) == OTHER_ORG_CATEGORY_NAME
 
 
-# --- Any org member can change a cost category, whoever created it ---
+# --- The org's admin can change a cost category, whoever created it ---
 
 @pytest.mark.requiresDb
 def test_cost_category_by_another_user_in_active_org_is_listed(user_driver, app_url, rls_categories):
@@ -318,4 +340,46 @@ def test_delete_cost_category_by_another_user_is_allowed(user_driver, app_url, t
 
     assert get_category_name(test_db, category_id) is None
 
-# cSpell:ignore orgid appuserid userorgs costcategories urlsplit pytest
+
+# --- A member who isn't the org's admin can only view cost categories ---
+
+@pytest.mark.requiresDb
+@pytest.mark.usefixtures("user_is_not_org_admin")
+class TestMemberWhoIsNotTheAdmin:
+
+    def test_list_only_offers_details(self, user_driver, app_url, seeded_data):
+        user_driver.get(f"{app_url}/CostCategories")
+        link = WebDriverWait(user_driver, timeout=10).until(EC.element_to_be_clickable(
+            (By.XPATH, f"//a[@href='/CostCategories/Details/{seeded_data.cost_category_id}']")))
+
+        assert link.find_element(By.XPATH, "..").text == "Details"
+        for action in ("Create", "Edit", "Delete"):
+            assert not user_driver.find_elements(By.XPATH, f"//a[starts-with(@href, '/CostCategories/{action}')]")
+
+    def test_details_has_no_edit_link(self, user_driver, app_url, test_db, seeded_data):
+        name = get_category_name(test_db, seeded_data.cost_category_id)
+        user_driver.get(f"{app_url}/CostCategories/Details/{seeded_data.cost_category_id}")
+
+        WebDriverWait(user_driver, timeout=10).until(
+            EC.visibility_of_element_located((By.XPATH, f"//dd[contains(., '{name}')]")))
+        assert not user_driver.find_elements(By.XPATH, "//a[starts-with(@href, '/CostCategories/Edit')]")
+
+    @pytest.mark.parametrize("path", ["Create", "Edit/{id}", "Delete/{id}"])
+    def test_change_pages_are_refused(self, user_driver, app_url, seeded_data, path):
+        user_driver.get(f"{app_url}/CostCategories/{path.format(id=seeded_data.cost_category_id)}")
+
+        wait_for_message(user_driver, "Action not allowed")
+        assert urlsplit(user_driver.current_url).path == "/CostCategories"
+
+    @pytest.mark.parametrize("path", ["Create", "Edit/{id}", "Delete/{id}"])
+    def test_posts_are_refused(self, user_driver, app_url, test_db, seeded_data, path):
+        before = get_all_categories(test_db)
+
+        result = post_from_browser(
+            user_driver, app_url, f"/CostCategories/{path.format(id=seeded_data.cost_category_id)}",
+            {"Name": "pytest refused category", "Description": "test"})
+
+        assert "Action not allowed" in result["text"]
+        assert get_all_categories(test_db) == before
+
+# cSpell:ignore parametrize usefixtures adminuserid orgid appuserid userorgs costcategories urlsplit pytest

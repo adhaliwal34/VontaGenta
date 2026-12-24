@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Filters;
@@ -57,12 +58,12 @@ namespace VontaGenta.Controllers
                 // Continue execution. Not necessary to stop display of page.
             }
 
-            foreach (var item in dto.List.Where(t => t.AppUserID == user.Id).ToList())
+            foreach (var item in dto.List.Where(t => t.IsAdmin(user.Id)).ToList())
             {
                 vm.OrgsOwned.Add(item.ToDetailsViewModel());
             }
 
-            foreach (var item in dto.List.Where(t => t.AppUserID != user.Id).ToList())
+            foreach (var item in dto.List.Where(t => !t.IsAdmin(user.Id)).ToList())
             {
                 vm.OrgsJoined.Add(item.ToDetailsViewModel());
             }
@@ -134,7 +135,7 @@ namespace VontaGenta.Controllers
                 SetError(orgMembersDto.AppError);
             }
 
-            vm.ShowEditLink = dto.Org.AppUserID == user.Id;
+            vm.ShowEditLink = dto.Org.IsAdmin(user.Id);
 
             return View(vm);
         }
@@ -185,7 +186,7 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var dto = await _orgsService.GetOrgAndRelatedFields(id.Value, CurrentUser.Id, ct);
+            var dto = await _orgsService.GetOrgAsAdmin(id.Value, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -208,7 +209,7 @@ namespace VontaGenta.Controllers
             if (!ModelState.IsValid)
             {
                 // UserName is display only and is not posted back, so load it again for the page heading.
-                var orgDto = await _orgsService.GetOrgAndRelatedFields(id, CurrentUser.Id, ct);
+                var orgDto = await _orgsService.GetOrgAsAdmin(id, CurrentUser.Id, ct);
 
                 if (!orgDto.IsSuccess)
                 {
@@ -245,7 +246,7 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var dto = await _orgsService.GetOrgAndRelatedFields(id.Value, CurrentUser.Id, ct);
+            var dto = await _orgsService.GetOrgAsAdmin(id.Value, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -284,7 +285,7 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var dto = await _orgsService.GetOrg(id.Value, CurrentUser.Id, ct);
+            var dto = await _orgsService.GetOrgAsAdmin(id.Value, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -379,6 +380,72 @@ namespace VontaGenta.Controllers
             return RedirectToAction(nameof(Index));
         }
 
+        // GET: Orgs/ChangeAdmin/5
+        public async Task<IActionResult> ChangeAdmin(int? id, CancellationToken ct)
+        {
+            if (id == null)
+            {
+                return NotFound();
+            }
+
+            return await ChangeAdminView(id.Value, new OrgChangeAdminViewModel(), ct);
+        }
+
+        // POST: Orgs/ChangeAdmin/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ChangeAdmin(int id, OrgChangeAdminViewModel vm, CancellationToken ct)
+        {
+            if (!ModelState.IsValid)
+            {
+                return await ChangeAdminView(id, vm, ct);
+            }
+
+            var dto = await _orgsService.ChangeAdmin(id, vm.NewAdminUserID, CurrentUser.Id, ct);
+
+            if (!dto.IsSuccess)
+            {
+                SetError(dto.AppError);
+            }
+            else
+            {
+                SetStatus(dto.Status);
+            }
+
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Shows the form with the org's name and its other members, or redirects if the user can't change the admin.
+        private async Task<IActionResult> ChangeAdminView(int id, OrgChangeAdminViewModel vm, CancellationToken ct)
+        {
+            var dto = await _orgsService.GetOrgAsAdmin(id, CurrentUser.Id, ct);
+
+            if (!dto.IsSuccess)
+            {
+                SetError(dto.AppError);
+                return RedirectToAction(nameof(Index));
+            }
+
+            var membersDto = await _userOrgsService.GetUsersInOrg(id, ct);
+
+            if (!membersDto.IsSuccess)
+            {
+                SetError(membersDto.AppError);
+                return RedirectToAction(nameof(Index));
+            }
+
+            vm.ID = dto.Org.ID;
+            vm.Name = dto.Org.Name;
+            // Two members can have the same name, so show the email too.
+            vm.Members = membersDto.List
+                .Where(m => !dto.Org.IsAdmin(m.AppUserID))
+                .OrderBy(m => m.User.Name)
+                .Select(m => new SelectListItem($"{m.User.Name} ({m.User.Email})", m.AppUserID))
+                .ToList();
+
+            return View(nameof(ChangeAdmin), vm);
+        }
+
         // GET: Orgs/Leave/5
         public async Task<IActionResult> Leave(int? id, CancellationToken ct)
         {
@@ -392,6 +459,12 @@ namespace VontaGenta.Controllers
             if (!dto.IsSuccess)
             {
                 SetError(dto.AppError);
+                return RedirectToAction(nameof(Index));
+            }
+
+            if (dto.Org.IsAdmin(CurrentUser.Id))
+            {
+                SetError(LeaveOrgDTO.AdminCannotLeave);
                 return RedirectToAction(nameof(Index));
             }
 

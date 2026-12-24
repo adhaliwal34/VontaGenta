@@ -1,4 +1,5 @@
 using System.Data;
+using Npgsql;
 using VontaGenta.Data;
 
 namespace VontaGenta.Services
@@ -41,9 +42,17 @@ namespace VontaGenta.Services
 
             try
             {
-                if (!await _unitOfWork.UserOrgs.IsOrgMember(userId, orgId, ct))
+                var org = await _unitOfWork.Orgs.GetOrg(orgId, userId, ct);
+
+                if (org == null)
                 {
                     dto.AppError = "Error: Not found";
+                    return dto;
+                }
+
+                if (org.IsAdmin(userId))
+                {
+                    dto.AppError = LeaveOrgDTO.AdminCannotLeave;
                     return dto;
                 }
 
@@ -67,6 +76,13 @@ namespace VontaGenta.Services
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
                 throw;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            {
+                // The user was made the admin after the org was loaded.
+                _logger.LogWarning(ex, "User {UserId} can't leave org {OrgId} because they are its admin", userId, orgId);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                dto.AppError = LeaveOrgDTO.AdminCannotLeave;
             }
             catch (Exception ex)
             {

@@ -19,6 +19,10 @@ namespace VontaGenta.Controllers
             _costCategoriesService = costCategoriesService;
         }
 
+        // Any member of the org can view its cost categories, but only its admin can change them.
+        // The service checks this too, inside the transaction.
+        private bool IsOrgAdmin => ActiveOrg.IsAdmin(CurrentUser.Id);
+
         // GET: CostCategories
         public async Task<IActionResult> Index(CancellationToken ct)
         {
@@ -31,9 +35,7 @@ namespace VontaGenta.Controllers
 
             var vm = new CostCategoryIndexViewModel();
 
-            // Any org member can create, edit and delete cost categories for now.
-            // TODO: #31 limit this to the org admin.
-            vm.CanCreate = vm.CanEditOrDelete = true;
+            vm.CanCreate = vm.CanEditOrDelete = IsOrgAdmin;
 
             foreach (var item in dto.List)
             {
@@ -62,6 +64,7 @@ namespace VontaGenta.Controllers
             var vm = new CostCategoryDetailsViewModel();
 
             dto.Category.MapTo(vm);
+            vm.CanEdit = IsOrgAdmin;
 
             return View(vm);
         }
@@ -69,6 +72,11 @@ namespace VontaGenta.Controllers
         // GET: CostCategories/Create
         public IActionResult Create()
         {
+            if (!IsOrgAdmin)
+            {
+                return ActionNotAllowed();
+            }
+
             var vm = new CostCategoryFormViewModel();
 
             return View(vm);
@@ -79,6 +87,11 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(CostCategoryFormViewModel vm, CancellationToken ct)
         {
+            if (!IsOrgAdmin)
+            {
+                return ActionNotAllowed();
+            }
+
             if (!ModelState.IsValid)
             {
                 return View(vm);
@@ -112,6 +125,11 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
+            if (!IsOrgAdmin)
+            {
+                return ActionNotAllowed();
+            }
+
             var dto = await _costCategoriesService.GetCategory(ActiveOrg.ID, id.Value, ct);
 
             if (!dto.IsSuccess)
@@ -132,6 +150,11 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(int id, CostCategoryFormViewModel vm, CancellationToken ct)
         {
+            if (!IsOrgAdmin)
+            {
+                return ActionNotAllowed();
+            }
+
             if (!ModelState.IsValid)
             {
                 return View(vm);
@@ -143,7 +166,7 @@ namespace VontaGenta.Controllers
 
             editedCategory.AppUserID = CurrentUser.Id;
 
-            var dto = await _costCategoriesService.UpdateCategory(ActiveOrg.ID, editedCategory, ct);
+            var dto = await _costCategoriesService.UpdateCategory(ActiveOrg.ID, editedCategory, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -162,6 +185,11 @@ namespace VontaGenta.Controllers
             if (id == null)
             {
                 return NotFound();
+            }
+
+            if (!IsOrgAdmin)
+            {
+                return ActionNotAllowed();
             }
 
             var dto = await _costCategoriesService.GetCategory(ActiveOrg.ID, id.Value, ct);
@@ -189,7 +217,12 @@ namespace VontaGenta.Controllers
                 return NotFound();
             }
 
-            var dto = await _costCategoriesService.DeleteCategory(ActiveOrg.ID, id.Value, ct);
+            if (!IsOrgAdmin)
+            {
+                return ActionNotAllowed();
+            }
+
+            var dto = await _costCategoriesService.DeleteCategory(ActiveOrg.ID, id.Value, CurrentUser.Id, ct);
 
             if (!dto.IsSuccess)
             {
@@ -203,5 +236,10 @@ namespace VontaGenta.Controllers
             return RedirectToAction(nameof(Index));
         }
 
+        private RedirectToActionResult ActionNotAllowed()
+        {
+            SetError("Error: Action not allowed");
+            return RedirectToAction(nameof(Index));
+        }
     }
 }

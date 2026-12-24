@@ -20,6 +20,7 @@ namespace VontaGenta.Tests
         private readonly Mock<ILogger<CostCategoriesService>> _logger = new();
         private readonly InvalidOperationException _exception = new("Database down");
         private readonly Category _category = new() { ID = CategoryId, AppUserID = UserId, OrgID = OrgId, Name = "Category" };
+        private readonly Org _org = new() { ID = OrgId, AdminUserID = UserId };
         private readonly CostCategoriesService _service;
 
         public CostCategoriesServiceTests()
@@ -28,6 +29,48 @@ namespace VontaGenta.Tests
             _service = new CostCategoriesService(_unitOfWork.Object, _logger.Object);
 
             _categories.Setup(c => c.GetCategory(CategoryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_category);
+            _unitOfWork.Setup(u => u.Orgs.GetOrg(OrgId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(_org);
+        }
+
+        [Fact]
+        public async Task SaveCategoryRefusesAMemberWhoIsNotTheAdmin()
+        {
+            _org.AdminUserID = "admin-1";
+
+            var dto = await _service.SaveCategory(OrgId, _category, UserId, CancellationToken.None);
+
+            VerifyRefused(dto.AppError);
+        }
+
+        // The user created the category, but only the admin can change it
+        [Fact]
+        public async Task UpdateCategoryRefusesAMemberWhoIsNotTheAdmin()
+        {
+            _org.AdminUserID = "admin-1";
+
+            var dto = await _service.UpdateCategory(OrgId, _category, UserId, CancellationToken.None);
+
+            VerifyRefused(dto.AppError);
+        }
+
+        [Fact]
+        public async Task DeleteCategoryRefusesAMemberWhoIsNotTheAdmin()
+        {
+            _org.AdminUserID = "admin-1";
+
+            var dto = await _service.DeleteCategory(OrgId, CategoryId, UserId, CancellationToken.None);
+
+            VerifyRefused(dto.AppError);
+        }
+
+        [Fact]
+        public async Task SaveCategoryRefusesAUserWhoHasLeftTheOrg()
+        {
+            _unitOfWork.Setup(u => u.Orgs.GetOrg(OrgId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync((Org?)null);
+
+            var dto = await _service.SaveCategory(OrgId, _category, UserId, CancellationToken.None);
+
+            VerifyRefused(dto.AppError);
         }
 
         [Fact]
@@ -86,7 +129,7 @@ namespace VontaGenta.Tests
         {
             _categories.Setup(c => c.UpdateCategory(_category, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
 
-            var dto = await _service.UpdateCategory(OrgId, _category, CancellationToken.None);
+            var dto = await _service.UpdateCategory(OrgId, _category, UserId, CancellationToken.None);
 
             Assert.Equal("Error: Error on update", dto.AppError);
             VerifyLogged(LogLevel.Error, _exception);
@@ -98,7 +141,7 @@ namespace VontaGenta.Tests
         {
             _categories.Setup(c => c.DeleteCategory(_category, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
 
-            var dto = await _service.DeleteCategory(OrgId, CategoryId, CancellationToken.None);
+            var dto = await _service.DeleteCategory(OrgId, CategoryId, UserId, CancellationToken.None);
 
             Assert.Equal("Error: Error on delete", dto.AppError);
             VerifyLogged(LogLevel.Error, _exception);
@@ -111,7 +154,7 @@ namespace VontaGenta.Tests
             // It was still there when the service looked it up
             _categories.Setup(c => c.UpdateCategory(_category, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
 
-            var dto = await _service.UpdateCategory(OrgId, _category, CancellationToken.None);
+            var dto = await _service.UpdateCategory(OrgId, _category, UserId, CancellationToken.None);
 
             Assert.Equal("Error: Not found", dto.AppError);
             VerifyRolledBack();
@@ -123,7 +166,7 @@ namespace VontaGenta.Tests
             // It was still there when the service looked it up
             _categories.Setup(c => c.DeleteCategory(_category, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
 
-            var dto = await _service.DeleteCategory(OrgId, CategoryId, CancellationToken.None);
+            var dto = await _service.DeleteCategory(OrgId, CategoryId, UserId, CancellationToken.None);
 
             Assert.Equal("Error: Not found", dto.AppError);
             VerifyRolledBack();
@@ -137,7 +180,7 @@ namespace VontaGenta.Tests
             var exception = new PostgresException("Database error", "ERROR", "ERROR", sqlState);
             _categories.Setup(c => c.DeleteCategory(_category, It.IsAny<CancellationToken>(), null)).ThrowsAsync(exception);
 
-            var dto = await _service.DeleteCategory(OrgId, CategoryId, CancellationToken.None);
+            var dto = await _service.DeleteCategory(OrgId, CategoryId, UserId, CancellationToken.None);
 
             Assert.Equal(BlockedMessage, dto.AppError);
             VerifyLogged(LogLevel.Warning, exception);
@@ -151,10 +194,18 @@ namespace VontaGenta.Tests
                 .ThrowsAsync(new OperationCanceledException());
 
             await Assert.ThrowsAsync<OperationCanceledException>(() =>
-                _service.DeleteCategory(OrgId, CategoryId, new CancellationToken(canceled: true)));
+                _service.DeleteCategory(OrgId, CategoryId, UserId, new CancellationToken(canceled: true)));
 
             VerifyRolledBack();
             _logger.VerifyNoOtherCalls();
+        }
+
+        // The user got the message, and no category was looked up or changed
+        private void VerifyRefused(string? error)
+        {
+            Assert.Equal("Error: Action not allowed", error);
+            _categories.VerifyNoOtherCalls();
+            VerifyRolledBack();
         }
 
         // The exception was logged once, at this level, and nothing else was logged

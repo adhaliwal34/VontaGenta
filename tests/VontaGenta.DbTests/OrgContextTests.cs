@@ -1,7 +1,3 @@
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
-using VontaGenta.Data;
-
 namespace VontaGenta.DbTests
 {
     /// <summary>
@@ -15,7 +11,7 @@ namespace VontaGenta.DbTests
         [Fact]
         public async Task UnitOfWorkSetsTheOrgForTheTransaction()
         {
-            await using var uow = CreateUnitOfWork();
+            await using var uow = db.CreateUnitOfWork();
             var ct = TestContext.Current.CancellationToken;
 
             await uow.BeginTransactionAsync(db.Data.OrgA.OrgId, ct: ct);
@@ -31,7 +27,7 @@ namespace VontaGenta.DbTests
         [Fact]
         public async Task UnitOfWorkOrgDoesntCarryIntoItsNextTransaction()
         {
-            await using var uow = CreateUnitOfWork();
+            await using var uow = db.CreateUnitOfWork();
             var ct = TestContext.Current.CancellationToken;
 
             await uow.BeginTransactionAsync(db.Data.OrgA.OrgId, ct: ct);
@@ -69,18 +65,6 @@ namespace VontaGenta.DbTests
 
             Assert.True(string.IsNullOrEmpty(setting), $"app.orgid was '{setting}' on the reused connection.");
             Assert.Equal(0, clientCount);
-        }
-
-        private UnitOfWork CreateUnitOfWork()
-        {
-            db.SkipIfNotConfigured();
-            var config = new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["ConnectionStrings:ApplicationDbContext"] = db.AppConnectionString,
-                })
-                .Build();
-            return new UnitOfWork(config, NullLoggerFactory.Instance);
         }
     }
 }

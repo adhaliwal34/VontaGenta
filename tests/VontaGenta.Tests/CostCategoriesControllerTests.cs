@@ -34,7 +34,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task AFailedEditShowsTheFormAgainWithTheInput()
         {
-            _categories.Setup(s => s.UpdateCategory(OrgId, It.IsAny<Category>(), It.IsAny<CancellationToken>()))
+            _categories.Setup(s => s.UpdateCategory(OrgId, It.IsAny<Category>(), UserId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new UpdateCategoryDTO { AppError = Error });
             using var controller = CreateController();
 
@@ -44,7 +44,29 @@ namespace VontaGenta.Tests
             Assert.Equal([Error], controller.TempData.ReadErrorMessages());
         }
 
-        private CostCategoriesController CreateController()
+        [Fact]
+        public async Task AMemberWhoIsNotTheAdminIsSentBackToTheListFromEveryChangeAction()
+        {
+            using var controller = CreateController(adminUserId: "admin-1");
+            // An invalid form must not be shown again either
+            controller.ModelState.AddModelError("Name", "Required");
+
+            IActionResult[] results =
+            [
+                controller.Create(),
+                await controller.Create(_vm, CancellationToken.None),
+                await controller.Edit(3, CancellationToken.None),
+                await controller.Edit(3, _vm, CancellationToken.None),
+                await controller.Delete(3, CancellationToken.None),
+                await controller.DeleteConfirmed(3, CancellationToken.None),
+            ];
+
+            Assert.All(results, r => Assert.Equal("Index", Assert.IsType<RedirectToActionResult>(r).ActionName));
+            Assert.All(controller.TempData.ReadErrorMessages(), e => Assert.Equal("Error: Action not allowed", e));
+            _categories.VerifyNoOtherCalls();
+        }
+
+        private CostCategoriesController CreateController(string adminUserId = UserId)
         {
             var httpContext = new DefaultHttpContext();
             return new CostCategoriesController(_categories.Object)
@@ -52,7 +74,7 @@ namespace VontaGenta.Tests
                 ControllerContext = new ControllerContext { HttpContext = httpContext },
                 TempData = new TempDataDictionary(httpContext, Mock.Of<ITempDataProvider>()),
                 CurrentUser = new AppUser { Id = UserId },
-                ActiveOrg = new Org { ID = OrgId },
+                ActiveOrg = new Org { ID = OrgId, AdminUserID = adminUserId },
             };
         }
     }

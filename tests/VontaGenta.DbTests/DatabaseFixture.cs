@@ -1,4 +1,7 @@
 using System.Security.Cryptography;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using VontaGenta.Data;
 
 [assembly: AssemblyFixture(typeof(VontaGenta.DbTests.DatabaseFixture))]
 
@@ -87,6 +90,19 @@ namespace VontaGenta.DbTests
             var conn = new NpgsqlConnection(AdminConnectionString(DatabaseName));
             await conn.OpenAsync(TestContext.Current.CancellationToken);
             return conn;
+        }
+
+        /// <summary>Creates the app's own unit of work, connected as the app role. Skips the test if no server is configured.</summary>
+        public UnitOfWork CreateUnitOfWork()
+        {
+            SkipIfNotConfigured();
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:ApplicationDbContext"] = AppConnectionString,
+                })
+                .Build();
+            return new UnitOfWork(config, NullLoggerFactory.Instance);
         }
 
         public void SkipIfNotConfigured()

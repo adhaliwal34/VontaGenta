@@ -1,0 +1,45 @@
+@model VontaGenta.Models.OrgChangeAdminViewModel
+
+@{
+    ViewData["Title"] = "Change admin";
+}
+
+<h1>Change admin</h1>
+
+<h4>@Model.Name</h4>
+<hr />
+
+@if (Model.Members.Count == 0)
+{
+    <p>This org has no other members. Invite someone to the org first. Once they've accepted, you can make them the admin.</p>
+}
+else
+{
+    <p>The new admin takes over straight away. You'll stay a member of the org, but only the new admin will be able to edit or delete it, invite people, or change the admin again.</p>
+
+    <div class="row">
+        <div class="col-md-4">
+            <form asp-action="ChangeAdmin" asp-route-id="@Model.ID">
+                <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+                <div class="form-group">
+                    <label asp-for="NewAdminUserID" class="control-label"></label>
+                    <select asp-for="NewAdminUserID" class="form-control" asp-items="@Model.Members">
+                        <option value="">Choose a member</option>
+                    </select>
+                    <span asp-validation-for="NewAdminUserID" class="text-danger"></span>
+                </div>
+                <div class="form-group mt-2">
+                    <input type="submit" value="Change admin" class="btn btn-danger" />
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+<div>
+    <a asp-action="Index">Back to List</a>
+</div>
+
+@section Scripts {
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+}

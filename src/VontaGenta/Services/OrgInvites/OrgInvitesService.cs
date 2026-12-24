@@ -35,6 +35,12 @@ namespace VontaGenta.Services
                     return dto;
                 }
 
+                if (!org.IsAdmin(userId))
+                {
+                    dto.AppError = "Error: Action not allowed";
+                    return dto;
+                }
+
                 if (string.IsNullOrEmpty(emailsToInvite))
                 {
                     dto.AppError = "Must enter an email to invite or a comma separated list of emails to invite.";

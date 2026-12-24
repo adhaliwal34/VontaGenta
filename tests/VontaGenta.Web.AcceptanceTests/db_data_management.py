@@ -83,10 +83,13 @@ def add_admin_role(cursor, user_id):
 
 
 def create_org_membership(cursor, user_id, name, is_active):
-    """Creates an org for the user and makes them a member, active or not."""
+    """Creates an org with the user as its admin and a member, active or not.
+
+    Call it inside a transaction: the database checks at commit that the admin is a member.
+    """
     cursor.execute(
-        "INSERT INTO orgs (name, description, appuserid) VALUES (%s, %s, %s) RETURNING id",
-        (name, "test", user_id),
+        "INSERT INTO orgs (name, description, appuserid, adminuserid) VALUES (%s, %s, %s, %s) RETURNING id",
+        (name, "test", user_id, user_id),
     )
     org_id = cursor.fetchone()[0]
 

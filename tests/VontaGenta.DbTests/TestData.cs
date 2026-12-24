@@ -44,7 +44,7 @@ namespace VontaGenta.DbTests
                 new { UserId = userId, Email = $"user-{name}@vontagenta.test" }, tx);
 
             var orgId = await conn.ExecuteScalarAsync<int>(
-                "INSERT INTO orgs (name, appuserid) VALUES (@Name, @UserId) RETURNING id",
+                "INSERT INTO orgs (name, appuserid, adminuserid) VALUES (@Name, @UserId, @UserId) RETURNING id",
                 new { Name = $"Org {name}", UserId = userId }, tx);
 
             await conn.ExecuteAsync(

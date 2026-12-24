@@ -32,7 +32,7 @@ namespace VontaGenta.Tests
 
             // An org with no invites or other members, and a user who can be invited to it
             _unitOfWork.Setup(u => u.Orgs.GetOrg(OrgId, UserId, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new Org { ID = OrgId });
+                .ReturnsAsync(new Org { ID = OrgId, AdminUserID = UserId });
             _unitOfWork.Setup(u => u.OrgInvites.GetOrgInvites(OrgId, UserId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync([]);
             _unitOfWork.Setup(u => u.UserOrgs.GetUsersInOrg(OrgId, It.IsAny<CancellationToken>()))
@@ -118,6 +118,18 @@ namespace VontaGenta.Tests
 
             Assert.Equal("Error sending invites.", dto.AppError);
             VerifyLogged(LogLevel.Error, exception);
+        }
+
+        [Fact]
+        public async Task AddOrgInvitesRefusesAMemberWhoIsNotTheAdmin()
+        {
+            _unitOfWork.Setup(u => u.Orgs.GetOrg(OrgId, UserId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new Org { ID = OrgId, AppUserID = UserId, AdminUserID = "admin-1" });
+
+            var dto = await _service.AddOrgInvites(OrgId, UserId, InvitedEmail, CancellationToken.None);
+
+            Assert.Equal("Error: Action not allowed", dto.AppError);
+            _unitOfWork.Verify(u => u.OrgInvites.SaveOrgInvites(It.IsAny<List<OrgInvite>>(), It.IsAny<CancellationToken>(), null), Times.Never);
         }
 
         [Theory]

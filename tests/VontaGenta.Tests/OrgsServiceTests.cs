@@ -11,11 +11,12 @@ namespace VontaGenta.Tests
     {
         private const int OrgId = 7;
         private const string UserId = "user-1";
+        private const string NewAdminId = "user-2";
 
         private readonly Mock<IUnitOfWork> _unitOfWork = new();
         private readonly Mock<ILogger<OrgsService>> _logger = new();
         private readonly InvalidOperationException _exception = new("Database down");
-        private readonly Org _org = new() { ID = OrgId, AppUserID = UserId, Name = "Org" };
+        private readonly Org _org = new() { ID = OrgId, AppUserID = UserId, AdminUserID = UserId, Name = "Org" };
         private readonly OrgsService _service;
 
         public OrgsServiceTests()
@@ -45,17 +46,6 @@ namespace VontaGenta.Tests
         }
 
         [Fact]
-        public async Task GetOrgReportsADatabaseErrorNotNotFound()
-        {
-            _unitOfWork.Setup(u => u.Orgs.GetOrg(OrgId, UserId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
-
-            var dto = await _service.GetOrg(OrgId, UserId, CancellationToken.None);
-
-            Assert.Equal("Error getting the org.", dto.AppError);
-            VerifyLogged(LogLevel.Error, _exception);
-        }
-
-        [Fact]
         public async Task GetOrgAndRelatedFieldsReportsADatabaseErrorNotNotFound()
         {
             _unitOfWork.Setup(u => u.Orgs.GetOrgAndRelatedFields(OrgId, UserId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
@@ -64,6 +54,42 @@ namespace VontaGenta.Tests
 
             Assert.Equal("Error getting the org.", dto.AppError);
             VerifyLogged(LogLevel.Error, _exception);
+        }
+
+        [Fact]
+        public async Task GetOrgAsAdminReturnsTheOrgToItsAdmin()
+        {
+            _unitOfWork.Setup(u => u.Orgs.GetOrgAndRelatedFields(OrgId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(_org);
+
+            var dto = await _service.GetOrgAsAdmin(OrgId, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Same(_org, dto.Org);
+        }
+
+        [Fact]
+        public async Task GetOrgAsAdminReturnsNotFoundForAnOrgTheUserIsNotIn()
+        {
+            _unitOfWork.Setup(u => u.Orgs.GetOrgAndRelatedFields(OrgId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync((Org?)null);
+
+            var dto = await _service.GetOrgAsAdmin(OrgId, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+        }
+
+        [Fact]
+        public async Task TheCreatorIsRefusedWhenSomeoneElseIsTheAdmin()
+        {
+            _org.AdminUserID = "admin-1";
+            _unitOfWork.Setup(u => u.Orgs.GetOrgAndRelatedFields(OrgId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(_org);
+
+            var getDto = await _service.GetOrgAsAdmin(OrgId, UserId, CancellationToken.None);
+            var updateDto = await _service.UpdateOrg(_org, UserId, CancellationToken.None);
+            var deleteDto = await _service.DeleteOrg(OrgId, UserId, CancellationToken.None);
+
+            Assert.All([getDto.AppError, updateDto.AppError, deleteDto.AppError],
+                error => Assert.Equal("Error: Action not allowed", error));
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Fact]
@@ -103,14 +129,77 @@ namespace VontaGenta.Tests
         }
 
         [Fact]
-        public async Task UpdateOrgReturnsNotFoundForAnOrgTheUserDidNotCreate()
+        public async Task UpdateOrgRollsBackWhenTheUserStoppedBeingTheAdminMeanwhile()
         {
-            // The repo only updates orgs the user created
+            // The repo only updates orgs the user is the admin of
             _unitOfWork.Setup(u => u.Orgs.UpdateOrg(_org, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
 
             var dto = await _service.UpdateOrg(_org, UserId, CancellationToken.None);
 
             Assert.Equal("Error: Not found", dto.AppError);
+            VerifyRolledBack();
+        }
+
+        [Fact]
+        public async Task ChangeAdminCommitsWhenTheAdminHandsOver()
+        {
+            _unitOfWork.Setup(u => u.Orgs.ChangeAdmin(OrgId, NewAdminId, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.ChangeAdmin(OrgId, NewAdminId, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal("Admin changed", dto.Status);
+            _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Theory]
+        [InlineData("admin-1", NewAdminId, "Error: Action not allowed")]
+        [InlineData(UserId, UserId, "Error: You are already the admin of this org.")]
+        public async Task ChangeAdminIsRefusedBeforeItStarts(string currentAdminId, string newAdminId, string error)
+        {
+            _org.AdminUserID = currentAdminId;
+
+            var dto = await _service.ChangeAdmin(OrgId, newAdminId, UserId, CancellationToken.None);
+
+            Assert.Equal(error, dto.AppError);
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task ChangeAdminRollsBackWhenTheUserStoppedBeingTheAdminMeanwhile()
+        {
+            _unitOfWork.Setup(u => u.Orgs.ChangeAdmin(OrgId, NewAdminId, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+
+            var dto = await _service.ChangeAdmin(OrgId, NewAdminId, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Action not allowed", dto.AppError);
+            VerifyRolledBack();
+        }
+
+        [Fact]
+        public async Task ChangeAdminExplainsWhenTheNewAdminIsNotAMember()
+        {
+            // The database checks membership when the transaction commits
+            var exception = new PostgresException("Database error", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation);
+            _unitOfWork.Setup(u => u.Orgs.ChangeAdmin(OrgId, NewAdminId, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _unitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ThrowsAsync(exception);
+
+            var dto = await _service.ChangeAdmin(OrgId, NewAdminId, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: The new admin must be a member of the org.", dto.AppError);
+            Assert.Null(dto.Status);
+            VerifyLogged(LogLevel.Warning, exception);
+        }
+
+        [Fact]
+        public async Task ChangeAdminRollsBackWhenTheRepoThrows()
+        {
+            _unitOfWork.Setup(u => u.Orgs.ChangeAdmin(OrgId, NewAdminId, UserId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+
+            var dto = await _service.ChangeAdmin(OrgId, NewAdminId, UserId, CancellationToken.None);
+
+            Assert.Equal("Error changing the admin", dto.AppError);
+            VerifyLogged(LogLevel.Error, _exception);
             VerifyRolledBack();
         }
 
