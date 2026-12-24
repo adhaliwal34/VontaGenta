@@ -6,7 +6,7 @@ using VontaGenta.Entities;
 
 namespace VontaGenta.Models
 {
-    public class TimesheetFormViewModel : IHasProjectsSelectLists
+    public class TimesheetFormViewModel : IHasProjectsSelectLists, IValidatableObject
     {
         // For filter on index page
         public DateTime? FilterByDate { get; set; }
@@ -72,6 +72,21 @@ namespace VontaGenta.Models
                     DateEnd = new DateTime(value.Value.Year, value.Value.Month, value.Value.Day, value.Value.Hour, value.Value.Minute, 0);
                     TimeEnd = DateEnd;
                 }
+            }
+        }
+
+        // An open timesheet has neither an end date nor an end time. With only one of them,
+        // DateTimeEnd is null, so the timesheet would be saved as open without telling the user.
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (DateEnd.HasValue && !TimeEnd.HasValue)
+            {
+                yield return new ValidationResult("Enter an end time, or clear the end date.", [nameof(TimeEnd)]);
+            }
+
+            if (TimeEnd.HasValue && !DateEnd.HasValue)
+            {
+                yield return new ValidationResult("Enter an end date, or clear the end time.", [nameof(DateEnd)]);
             }
         }
     }
