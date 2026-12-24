@@ -1,4 +1,6 @@
-"""Only an org's admin can edit it, delete it and send invites, and the admin can't leave.
+"""Only an org's admin can edit it, delete it, send invites and make someone else the admin.
+
+The admin can't leave until they've handed the role over.
 
 The org fixture creates, for each test, an org that the normal user created but
 whose admin is the admin user. Both are members. So the normal user is refused,
@@ -7,7 +9,7 @@ although they created the org, and the admin user isn't.
 
 import pytest
 from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support.ui import Select, WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 
 from app_under_test import admin_connect
@@ -62,6 +64,11 @@ def get_org(test_db, org_id):
             (org_id,)).fetchone()
 
 
+def get_admin_id(test_db, org_id):
+    with admin_connect(test_db.name) as conn:
+        return conn.execute("SELECT adminuserid FROM orgs WHERE id = %s", (org_id,)).fetchone()[0]
+
+
 def post_from_browser(driver, app_url, path, fields):
     """POSTs a form to the app from the logged-in browser and returns the page it ended up on."""
     # Any page that renders the layout has a token in its logout form
@@ -103,7 +110,7 @@ class TestMemberWhoIsNotTheAdmin:
         assert creator_name.text == "Test User"
         assert not user_driver.find_elements(By.XPATH, "//a[starts-with(@href, '/Orgs/Edit')]")
 
-    @pytest.mark.parametrize("action", ["Edit", "Delete", "AddInvites"])
+    @pytest.mark.parametrize("action", ["Edit", "Delete", "AddInvites", "ChangeAdmin"])
     def test_admin_pages_are_refused(self, user_driver, app_url, org_id, action):
         user_driver.get(f"{app_url}/Orgs/{action}/{org_id}")
 
@@ -115,12 +122,16 @@ class TestMemberWhoIsNotTheAdmin:
         ("Edit", {"Name": ""}),
         ("Delete", {}),
         ("AddInvites", {"emailsToInvite": "someone@vontagenta.test"}),
-    ], ids=["edit", "invalid_edit", "delete", "invite"])
-    def test_posts_are_refused(self, user_driver, app_url, test_db, org_id, action, fields):
+        ("ChangeAdmin", {"NewAdminUserID": "{user_id}"}),
+        ("ChangeAdmin", {}),
+    ], ids=["edit", "invalid_edit", "delete", "invite", "change_admin", "invalid_change_admin"])
+    def test_posts_are_refused(self, user_driver, app_url, test_db, seeded_data, org_id, action, fields):
+        fields = {name: value.format(user_id=seeded_data.user_id) for name, value in fields.items()}
         result = post_from_browser(user_driver, app_url, f"/Orgs/{action}/{org_id}", fields)
 
         assert NOT_ALLOWED_MESSAGE in result["text"]
         assert get_org(test_db, org_id) == (ORG_NAME, 2, 0)
+        assert get_admin_id(test_db, org_id) == seeded_data.admin_id
 
     def test_member_can_leave(self, user_driver, app_url, test_db, org_id):
         user_driver.get(f"{app_url}/Orgs/Leave/{org_id}")
@@ -135,7 +146,7 @@ class TestMemberWhoIsNotTheAdmin:
 class TestAdminWhoIsNotTheCreator:
 
     def test_list_offers_the_admin_actions(self, admin_driver, app_url, org_id):
-        assert org_links(admin_driver, app_url, org_id) == ["Edit", "Details", "Delete", "Invite to org"]
+        assert org_links(admin_driver, app_url, org_id) == ["Edit", "Details", "Delete", "Invite to org", "Change admin"]
 
     def test_admin_can_edit(self, admin_driver, app_url, test_db, org_id):
         admin_driver.get(f"{app_url}/Orgs/Edit/{org_id}")
@@ -164,4 +175,54 @@ class TestAdminWhoIsNotTheCreator:
         assert ADMIN_CANNOT_LEAVE_MESSAGE in result["text"]
         assert get_org(test_db, org_id) == (ORG_NAME, 2, 0)
 
-# cSpell:ignore parametrize antiforgery orginvites userorgs orgid appuserid
+
+@pytest.mark.requiresDb
+class TestChangeAdmin:
+
+    def test_handing_over_moves_the_rights(self, user_driver, admin_driver, app_url, test_db, seeded_data, user_credentials, org_id):
+        admin_driver.get(f"{app_url}/Orgs/ChangeAdmin/{org_id}")
+        select = Select(WebDriverWait(admin_driver, timeout=10).until(
+            EC.element_to_be_clickable((By.ID, "NewAdminUserID"))))
+        member = f"Test User ({user_credentials.email})"
+        # The current admin isn't offered
+        assert [option.text for option in select.options] == ["Choose a member", member]
+        select.select_by_visible_text(member)
+        admin_driver.find_element(By.XPATH, "//input[@type='submit' and @value='Change admin']").click()
+
+        wait_for_message(admin_driver, "Admin changed")
+        assert get_admin_id(test_db, org_id) == seeded_data.user_id
+        assert org_links(admin_driver, app_url, org_id) == ["Leave"]
+        assert "Change admin" in org_links(user_driver, app_url, org_id)
+
+        # The old admin has lost the rights, but can now leave
+        result = post_from_browser(admin_driver, app_url, f"/Orgs/Edit/{org_id}", {"Name": "Changed"})
+        assert NOT_ALLOWED_MESSAGE in result["text"]
+        result = post_from_browser(admin_driver, app_url, f"/Orgs/Leave/{org_id}", {})
+        assert "Left organisation" in result["text"]
+        assert get_org(test_db, org_id) == (ORG_NAME, 1, 0)
+
+    def test_a_member_must_be_chosen(self, admin_driver, app_url, test_db, seeded_data, org_id):
+        # Posted directly, because the browser's validation stops the form being sent
+        result = post_from_browser(admin_driver, app_url, f"/Orgs/ChangeAdmin/{org_id}", {})
+
+        assert "Choose the new admin." in result["text"]
+        assert "Choose a member" in result["text"]
+        assert get_admin_id(test_db, org_id) == seeded_data.admin_id
+
+    def test_someone_outside_the_org_is_refused(self, admin_driver, app_url, test_db, seeded_data, org_id):
+        with admin_connect(test_db.name) as conn:
+            conn.execute("DELETE FROM userorgs WHERE orgid = %s AND appuserid = %s", (org_id, seeded_data.user_id))
+
+        result = post_from_browser(
+            admin_driver, app_url, f"/Orgs/ChangeAdmin/{org_id}", {"NewAdminUserID": seeded_data.user_id})
+
+        assert "The new admin must be a member of the org." in result["text"]
+        assert get_admin_id(test_db, org_id) == seeded_data.admin_id
+
+        # With nobody to hand over to, the page says so
+        admin_driver.get(f"{app_url}/Orgs/ChangeAdmin/{org_id}")
+        WebDriverWait(admin_driver, timeout=10).until(
+            EC.visibility_of_element_located((By.XPATH, "//p[contains(., 'This org has no other members.')]")))
+        assert not admin_driver.find_elements(By.ID, "NewAdminUserID")
+
+# cSpell:ignore parametrize antiforgery orginvites userorgs orgid appuserid adminuserid

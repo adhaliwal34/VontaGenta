@@ -28,6 +28,8 @@ namespace VontaGenta.Services
 
     public class UpdateOrgDTO : RequestStatus { }
 
+    public class ChangeOrgAdminDTO : RequestStatus { }
+
     public class DeleteOrgDTO : RequestStatus { }
 
 }

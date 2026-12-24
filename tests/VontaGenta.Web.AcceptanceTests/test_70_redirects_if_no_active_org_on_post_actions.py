@@ -28,6 +28,7 @@ POST_ACTIONS = [
     "/Orgs/Edit/{org_id}",
     "/Orgs/Delete/{org_id}",
     "/Orgs/AddInvites/{org_id}",
+    "/Orgs/ChangeAdmin/{org_id}",
     "/Orgs/Leave/{org_id}",
     "/Projects/Create",
     "/Projects/Edit/{project_id}",

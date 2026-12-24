@@ -40,6 +40,32 @@ namespace VontaGenta.DbTests
         }
 
         [Fact]
+        public async Task TheAdminCanHandOverToAnotherMemberOnlyOnce()
+        {
+            await using var uow = db.CreateUnitOfWork();
+            var ct = TestContext.Current.CancellationToken;
+            var adminId = db.Data.OrgA.UserId;
+            var memberId = db.Data.OrgB.UserId;
+            var org = await CreateOrgAsync(uow, adminId, ct);
+            await uow.Connection.ExecuteAsync(
+                "INSERT INTO userorgs (appuserid, orgid) VALUES (@MemberId, @OrgId)", new { MemberId = memberId, OrgId = org.ID });
+
+            await uow.BeginTransactionAsync(ct: ct);
+            var firstAffectedRows = await uow.Orgs.ChangeAdmin(org.ID, memberId, adminId, ct);
+            await uow.CommitAsync(ct);
+
+            await uow.BeginTransactionAsync(ct: ct);
+            var secondAffectedRows = await uow.Orgs.ChangeAdmin(org.ID, memberId, adminId, ct);
+            await uow.CommitAsync(ct);
+
+            var stored = await uow.Orgs.GetOrg(org.ID, adminId, ct);
+            Assert.Equal(1, firstAffectedRows);
+            Assert.Equal(0, secondAffectedRows);
+            Assert.Equal(memberId, stored?.AdminUserID);
+            Assert.Equal(adminId, stored?.AppUserID);
+        }
+
+        [Fact]
         public async Task TheAdminCantBeSomeoneOutsideTheOrg()
         {
             await AssertRejectedAtCommitAsync(

@@ -152,6 +152,25 @@ namespace VontaGenta.Data
             return await Connection.ExecuteAsync(command);
         }
 
+        // Make another user the admin if user is the admin now. The database checks at commit that the new
+        // admin is a member.
+        public async Task<int> ChangeAdmin(int orgId, string newAdminUserId, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        {
+            var tran = tx ?? Transaction;
+
+            var parameters = new { Id = orgId, NewAdminUserId = newAdminUserId, AdminUserId = userId };
+            var sql = "UPDATE orgs SET adminuserid = @NewAdminUserId WHERE id = @Id AND adminuserid = @AdminUserId;";
+
+            var command = new CommandDefinition(
+                sql,
+                parameters,
+                cancellationToken: ct,
+                transaction: tran
+            );
+
+            return await Connection.ExecuteAsync(command);
+        }
+
         // Delete the org, with its members and invites, if user is its admin. If this returns 0 the caller must
         // roll back, because the members and invites have already been deleted.
         public async Task<int> DeleteOrg(Org org, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)

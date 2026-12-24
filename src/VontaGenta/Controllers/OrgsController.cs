@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Filters;
@@ -377,6 +378,72 @@ namespace VontaGenta.Controllers
             }
 
             return RedirectToAction(nameof(Index));
+        }
+
+        // GET: Orgs/ChangeAdmin/5
+        public async Task<IActionResult> ChangeAdmin(int? id, CancellationToken ct)
+        {
+            if (id == null)
+            {
+                return NotFound();
+            }
+
+            return await ChangeAdminView(id.Value, new OrgChangeAdminViewModel(), ct);
+        }
+
+        // POST: Orgs/ChangeAdmin/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ChangeAdmin(int id, OrgChangeAdminViewModel vm, CancellationToken ct)
+        {
+            if (!ModelState.IsValid)
+            {
+                return await ChangeAdminView(id, vm, ct);
+            }
+
+            var dto = await _orgsService.ChangeAdmin(id, vm.NewAdminUserID, CurrentUser.Id, ct);
+
+            if (!dto.IsSuccess)
+            {
+                SetError(dto.AppError);
+            }
+            else
+            {
+                SetStatus(dto.Status);
+            }
+
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Shows the form with the org's name and its other members, or redirects if the user can't change the admin.
+        private async Task<IActionResult> ChangeAdminView(int id, OrgChangeAdminViewModel vm, CancellationToken ct)
+        {
+            var dto = await _orgsService.GetOrgAsAdmin(id, CurrentUser.Id, ct);
+
+            if (!dto.IsSuccess)
+            {
+                SetError(dto.AppError);
+                return RedirectToAction(nameof(Index));
+            }
+
+            var membersDto = await _userOrgsService.GetUsersInOrg(id, ct);
+
+            if (!membersDto.IsSuccess)
+            {
+                SetError(membersDto.AppError);
+                return RedirectToAction(nameof(Index));
+            }
+
+            vm.ID = dto.Org.ID;
+            vm.Name = dto.Org.Name;
+            // Two members can have the same name, so show the email too.
+            vm.Members = membersDto.List
+                .Where(m => !dto.Org.IsAdmin(m.AppUserID))
+                .OrderBy(m => m.User.Name)
+                .Select(m => new SelectListItem($"{m.User.Name} ({m.User.Email})", m.AppUserID))
+                .ToList();
+
+            return View(nameof(ChangeAdmin), vm);
         }
 
         // GET: Orgs/Leave/5

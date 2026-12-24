@@ -20,6 +20,7 @@
 
   { "path": "/Orgs/Edit/{org_id}", "method": "GET", "data": { "id": "{org_id}" }, "notes": "Edit organisation form", "role": "logged-in" },
   { "path": "/Orgs/Delete/{org_id}", "method": "GET", "data": { "id": "{org_id}" }, "notes": "Delete organisation confirmation", "role": "logged-in" },
+  { "path": "/Orgs/ChangeAdmin/{org_id}", "method": "GET", "data": { "id": "{org_id}" }, "notes": "Change organisation admin form", "role": "logged-in" },
   { "path": "/Orgs/Leave/{org_id}", "method": "GET", "data": { "id": "{org_id}" }, "notes": "Leave organisation confirmation", "role": "logged-in" },
 
   { "path": "/Projects", "method": "GET", "data": {}, "notes": "Projects list", "role": "logged-in" },
