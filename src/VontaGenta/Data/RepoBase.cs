@@ -1,9 +1,8 @@
 using Npgsql;
-using VontaGenta.Helpers;
 
 namespace VontaGenta.Data
 {
-    public abstract class RepoBase : ErrorHelpers
+    public abstract class RepoBase
     {
         private readonly IUnitOfWork _uow;
 
