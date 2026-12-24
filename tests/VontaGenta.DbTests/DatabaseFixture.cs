@@ -155,13 +155,13 @@ namespace VontaGenta.DbTests
                 await conn.ExecuteAsync($"GRANT CONNECT ON DATABASE {DatabaseName} TO {AppRole}");
             }
 
-            var setupDir = Path.Combine(FindRepoRoot(), "DatabaseSetup");
+            var migrationsDir = Path.Combine(FindRepoRoot(), "DatabaseSetup", "migrations");
             await using (var conn = new NpgsqlConnection(AdminConnectionString(DatabaseName)))
             {
                 await conn.OpenAsync();
-                foreach (var script in new[] { "vonta_genta_db_schema.sql", "vonta_genta_db_seed.sql" })
+                foreach (var script in new[] { "0001_initial_schema.sql", "0002_seed_data.sql" })
                 {
-                    var sql = await File.ReadAllTextAsync(Path.Combine(setupDir, script));
+                    var sql = await File.ReadAllTextAsync(Path.Combine(migrationsDir, script));
                     try
                     {
                         await conn.ExecuteAsync(sql);
@@ -170,7 +170,7 @@ namespace VontaGenta.DbTests
                     {
                         // Every test fails if setup fails, so say which script broke
                         // rather than leave a bare Postgres error on each one.
-                        throw new InvalidOperationException($"Loading DatabaseSetup/{script} failed: {ex.Message}", ex);
+                        throw new InvalidOperationException($"Loading DatabaseSetup/migrations/{script} failed: {ex.Message}", ex);
                     }
                 }
 

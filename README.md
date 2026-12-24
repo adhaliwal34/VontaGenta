@@ -106,8 +106,8 @@ These are the steps for creating a Postgres DB in a docker container in a Ubuntu
      -v /vonta-db-setup/01-init-db.sql:/docker-entrypoint-initdb.d/01-init-db.sql:ro \
      -v /vonta-db-setup/02-schema-and-seed.sql:/docker-entrypoint-initdb.d/02-schema-and-seed.sql:ro \
      -v /vonta-db-setup/03-app-user.sql:/docker-entrypoint-initdb.d/03-app-user.sql:ro \
-     -v /vonta-db-setup/vonta_genta_db_schema.sql:/vonta-sql/vonta_genta_db_schema.sql:ro \
-     -v /vonta-db-setup/vonta_genta_db_seed.sql:/vonta-sql/vonta_genta_db_seed.sql:ro \
+     -v /vonta-db-setup/migrations/0001_initial_schema.sql:/vonta-sql/0001_initial_schema.sql:ro \
+     -v /vonta-db-setup/migrations/0002_seed_data.sql:/vonta-sql/0002_seed_data.sql:ro \
      -v pg_data:/var/lib/postgresql \
      -p 5432:5432 --restart always -d postgres:18
    ```

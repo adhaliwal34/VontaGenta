@@ -63,8 +63,8 @@ else
   echo "==> Loading schema and seed data"
   # Each file wraps itself in BEGIN/COMMIT.
   psql -v ON_ERROR_STOP=1 -q \
-    -f "$sql_dir/vonta_genta_db_schema.sql" \
-    -f "$sql_dir/vonta_genta_db_seed.sql"
+    -f "$sql_dir/migrations/0001_initial_schema.sql" \
+    -f "$sql_dir/migrations/0002_seed_data.sql"
 fi
 
 echo "==> Granting app role access"

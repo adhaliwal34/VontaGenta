@@ -20,8 +20,8 @@ Linting uses the Roslyn analyzers, configured by `AnalysisLevel` and `EnforceCod
 
 Use current C# features (the SDK in `global.json` sets the language version), for example the `field` keyword, collection expressions and primary constructors, unless they make the code harder to read.
 
-The database schema is kept in [DatabaseSetup/vonta_genta_db_schema.sql](DatabaseSetup/vonta_genta_db_schema.sql).
-The database seed data is kept in [DatabaseSetup/vonta_genta_db_seed.sql](DatabaseSetup/vonta_genta_db_seed.sql).
+The database schema is kept in [DatabaseSetup/migrations/0001_initial_schema.sql](DatabaseSetup/migrations/0001_initial_schema.sql).
+The database seed data is kept in [DatabaseSetup/migrations/0002_seed_data.sql](DatabaseSetup/migrations/0002_seed_data.sql).
 
 ## Architecture
 

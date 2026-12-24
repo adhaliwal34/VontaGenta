@@ -53,8 +53,8 @@ docker run --name "$container" --env-file "$setup_dir/.env" \
   -v "$setup_dir/01-init-db.sql:/docker-entrypoint-initdb.d/01-init-db.sql:ro" \
   -v "$setup_dir/02-schema-and-seed.sql:/docker-entrypoint-initdb.d/02-schema-and-seed.sql:ro" \
   -v "$setup_dir/03-app-user.sql:/docker-entrypoint-initdb.d/03-app-user.sql:ro" \
-  -v "$setup_dir/vonta_genta_db_schema.sql:/vonta-sql/vonta_genta_db_schema.sql:ro" \
-  -v "$setup_dir/vonta_genta_db_seed.sql:/vonta-sql/vonta_genta_db_seed.sql:ro" \
+  -v "$setup_dir/migrations/0001_initial_schema.sql:/vonta-sql/0001_initial_schema.sql:ro" \
+  -v "$setup_dir/migrations/0002_seed_data.sql:/vonta-sql/0002_seed_data.sql:ro" \
   -v "$volume:/var/lib/postgresql" \
   -p 5432:5432 --restart always -d "$image" > /dev/null
 

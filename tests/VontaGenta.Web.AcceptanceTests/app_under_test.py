@@ -114,7 +114,7 @@ def create_throwaway_database():
     )
     db_name = sql.Identifier(db.name)
     role = sql.Identifier(db.app_role)
-    setup_dir = REPO_ROOT / "DatabaseSetup"
+    migrations_dir = REPO_ROOT / "DatabaseSetup" / "migrations"
 
     try:
         with admin_connect() as conn:
@@ -123,8 +123,8 @@ def create_throwaway_database():
             conn.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(db_name, role))
 
         with admin_connect(db.name) as conn:
-            for script in ("vonta_genta_db_schema.sql", "vonta_genta_db_seed.sql"):
-                conn.execute((setup_dir / script).read_text(encoding="utf-8"))
+            for script in ("0001_initial_schema.sql", "0002_seed_data.sql"):
+                conn.execute((migrations_dir / script).read_text(encoding="utf-8"))
 
             conn.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(role))
             conn.execute(sql.SQL(
