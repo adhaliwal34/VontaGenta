@@ -9,5 +9,6 @@ namespace VontaGenta.Models
         public string Description { get; set; }
         [Display(Name = "Creator")]
         public string UserName { get; set; }
+        public bool CanEdit { get; set; }
     }
 }

@@ -89,6 +89,13 @@ namespace VontaGenta.Services
             {
                 await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
+                if (!await IsOrgAdmin(activeOrgId, userId, ct))
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = "Error: Action not allowed";
+                    return dto;
+                }
+
                 // The RLS policy rejects a category whose orgid isn't the active org.
                 var affectedRows = await _unitOfWork.CostCategories.SaveCategory(category, ct);
 
@@ -118,7 +125,7 @@ namespace VontaGenta.Services
             return dto;
         }
 
-        public async Task<UpdateCategoryDTO> UpdateCategory(int activeOrgId, Category category, CancellationToken ct)
+        public async Task<UpdateCategoryDTO> UpdateCategory(int activeOrgId, Category category, string userId, CancellationToken ct)
         {
             var dto = new UpdateCategoryDTO();
 
@@ -126,8 +133,14 @@ namespace VontaGenta.Services
             {
                 await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
+                if (!await IsOrgAdmin(activeOrgId, userId, ct))
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = "Error: Action not allowed";
+                    return dto;
+                }
+
                 // RLS hides categories outside the active org, so they come back as not found.
-                // Any member of the active org can edit its cost categories.
                 var storedCategory = await _unitOfWork.CostCategories.GetCategory(category.ID, ct);
 
                 if (storedCategory == null)
@@ -167,7 +180,7 @@ namespace VontaGenta.Services
             return dto;
         }
 
-        public async Task<DeleteCategoryDTO> DeleteCategory(int activeOrgId, int id, CancellationToken ct)
+        public async Task<DeleteCategoryDTO> DeleteCategory(int activeOrgId, int id, string userId, CancellationToken ct)
         {
             var dto = new DeleteCategoryDTO();
 
@@ -175,8 +188,14 @@ namespace VontaGenta.Services
             {
                 await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
+                if (!await IsOrgAdmin(activeOrgId, userId, ct))
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = "Error: Action not allowed";
+                    return dto;
+                }
+
                 // RLS hides categories outside the active org, so they come back as not found.
-                // Any member of the active org can delete its cost categories.
                 var category = await _unitOfWork.CostCategories.GetCategory(id, ct);
 
                 if (category == null)
@@ -220,6 +239,14 @@ namespace VontaGenta.Services
             }
 
             return dto;
+        }
+
+        // Only the org's admin can create, edit and delete its cost categories.
+        private async Task<bool> IsOrgAdmin(int orgId, string userId, CancellationToken ct)
+        {
+            var org = await _unitOfWork.Orgs.GetOrg(orgId, userId, ct);
+
+            return org != null && org.IsAdmin(userId);
         }
     }
 }
