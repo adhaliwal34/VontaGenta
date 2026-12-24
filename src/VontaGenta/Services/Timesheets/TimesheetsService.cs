@@ -1,5 +1,6 @@
 using System.Data;
 using System.Globalization;
+using Npgsql;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 
@@ -7,6 +8,8 @@ namespace VontaGenta.Services
 {
     public class TimesheetsService : ITimesheetsService
     {
+        private const string ProjectNotFoundMessage = "Error: Project not found";
+
         private readonly IAppTimeZonesService _appTimeZonesService;
         private readonly IUnitOfWork _unitOfWork;
         private readonly ILogger<TimesheetsService> _logger;
@@ -35,18 +38,23 @@ namespace VontaGenta.Services
 
             var to = dto.FromDate.Value.AddHours(23).AddMinutes(59).AddSeconds(59);
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // The user's own timesheets in the period.
                 dto.List = await _unitOfWork.Timesheets.GetTimesheetsForOrgAndUser(activeOrgId, userId, dto.FromDate.Value, to, ct);
                 await _unitOfWork.CommitAsync(ct);
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
-                _logger.LogError(ex, "Error getting timesheets");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting timesheets for user {UserId} in org {OrgId}", userId, activeOrgId);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on getting timesheets";
                 return dto;
             }
@@ -129,10 +137,10 @@ namespace VontaGenta.Services
                 return dto;
             }
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // RLS hides timesheets outside the active org, so they come back as not found.
                 // Any org member can view a timesheet. Only its creator can change it.
                 var timesheet = await _unitOfWork.Timesheets.GetTimesheetAndRelatedFields(id.Value, ct);
@@ -147,10 +155,15 @@ namespace VontaGenta.Services
                 _appTimeZonesService.ConvertFromUtcToTimeZone(timeZoneId, timesheet);
                 dto.Timesheet = timesheet;
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+            catch (Exception ex)
+            {
                 _logger.LogError(ex, "Error getting timesheet {TimesheetId}", id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on getting timesheet";
             }
 
@@ -159,23 +172,12 @@ namespace VontaGenta.Services
 
         public GetTimesheetDTO GetNewTimesheet(string userId, string timeZoneId, DateTime? start)
         {
-            Timesheet timesheet;
+            var now = start ?? DateTime.UtcNow;
+            now = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, DateTimeKind.Unspecified);  // necessary to discard the milliseconds and the Z letter.
 
-            try
-            {
-                timesheet = new Timesheet();
+            var timesheet = new Timesheet { DateTimeStart = now, AppUserID = userId };
 
-                var now = start.HasValue ? start.Value : DateTime.UtcNow;
-                now = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, DateTimeKind.Unspecified);  // necessary to discard the milliseconds and the Z letter.
-                timesheet.DateTimeStart = now;
-                timesheet.AppUserID = userId;
-
-                _appTimeZonesService.ConvertFromUtcToTimeZone(timeZoneId, timesheet);
-            }
-            catch (Exception ex)
-            {
-                return new GetTimesheetDTO { AppError = ex.Message };
-            }
+            _appTimeZonesService.ConvertFromUtcToTimeZone(timeZoneId, timesheet);
 
             return new GetTimesheetDTO { Timesheet = timesheet };
         }
@@ -200,9 +202,10 @@ namespace VontaGenta.Services
                     return dto;
                 }
 
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // 0 if the project isn't in the active org.
-                var savedId = await _unitOfWork.ExecuteInTransactionAsync(activeOrgId,
-                    () => _unitOfWork.Timesheets.SaveTimesheet(timesheet, ct), ct: ct);
+                var savedId = await _unitOfWork.Timesheets.SaveTimesheet(timesheet, ct);
 
                 if (savedId > 0)
                 {
@@ -212,14 +215,18 @@ namespace VontaGenta.Services
                 else
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    dto.AppError = "Save failed";
+                    dto.AppError = ProjectNotFoundMessage;
                 }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
             }
             catch (Exception ex)
             {
-                // No-op if ExecuteInTransactionAsync or CommitAsync already ended the transaction.
+                _logger.LogError(ex, "Error saving timesheet for user {UserId}", userId);
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
-                _logger.LogError(ex, "Error saving timesheet");
                 dto.AppError = "Error on save";
             }
 
@@ -233,27 +240,18 @@ namespace VontaGenta.Services
             try
             {
                 _appTimeZonesService.ConvertFromTimeZoneToUtc(timeZoneId, updatedTimesheet);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error converting timesheet {TimesheetId} to UTC", updatedTimesheet.ID);
-                dto.AppError = "Error on update";
-                return dto;
-            }
 
-            var errors = updatedTimesheet.Validate();
+                var errors = updatedTimesheet.Validate();
 
-            if (errors.Any())
-            {
-                dto.AppErrorList = errors.GetErrors();
-                dto.AppError = "Error on update";
-                return dto;
-            }
+                if (errors.Any())
+                {
+                    dto.AppErrorList = errors.GetErrors();
+                    dto.AppError = "Error on update";
+                    return dto;
+                }
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
-            try
-            {
                 // RLS hides timesheets outside the active org, so they come back as not found.
                 var storedTimesheet = await _unitOfWork.Timesheets.GetTimesheet(updatedTimesheet.ID, ct);
 
@@ -265,8 +263,7 @@ namespace VontaGenta.Services
                     return dto;
                 }
 
-                // The update never changes the user or org. 0 if the new project isn't in
-                // the timesheet's org (composite FK).
+                // The update never changes the user or org.
                 var affectedRows = await _unitOfWork.Timesheets.UpdateTimesheet(updatedTimesheet, ct);
 
                 if (affectedRows > 0)
@@ -277,13 +274,25 @@ namespace VontaGenta.Services
                 else
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    dto.AppError = "Update failed";
+                    dto.AppError = "Error: Not found";
                 }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            {
+                // The project doesn't exist or is in another org.
+                _logger.LogWarning(ex, "Timesheet {TimesheetId} can't be updated because its project is missing", updatedTimesheet.ID);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                dto.AppError = ProjectNotFoundMessage;
             }
             catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 _logger.LogError(ex, "Error updating timesheet {TimesheetId}", updatedTimesheet.ID);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on update";
             }
 
@@ -300,10 +309,10 @@ namespace VontaGenta.Services
                 return dto;
             }
 
-            await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
-
             try
             {
+                await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
+
                 // RLS hides timesheets outside the active org, so they come back as not found.
                 var timesheet = await _unitOfWork.Timesheets.GetTimesheet(id.Value, ct);
 
@@ -325,13 +334,18 @@ namespace VontaGenta.Services
                 else
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
-                    dto.AppError = "Failed to delete item. There might be existing data associated to this item which is blocking the deletion.";
+                    dto.AppError = "Error: Not found";
                 }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
+                throw;
             }
             catch (Exception ex)
             {
-                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 _logger.LogError(ex, "Error deleting timesheet {TimesheetId}", id);
+                await _unitOfWork.RollbackAsync(CancellationToken.None);
                 dto.AppError = "Error on delete";
             }
 
