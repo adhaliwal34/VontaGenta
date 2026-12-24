@@ -27,6 +27,10 @@ from db_data_management import create_org_membership, insert_returning_id
 
 OTHER_ORG_TIMESHEET_NAME = "Other org timesheet"
 ADMIN_TIMESHEET_NAME = "Admin's timesheet"
+PROJECT_NOT_FOUND_MESSAGE = "Error: Project not found"
+
+# Too high for any record in the throwaway database. 0 means no project was chosen.
+MISSING_ID = 999999999
 
 
 @dataclass(frozen=True)
@@ -350,6 +354,17 @@ def test_timesheet_without_a_project_shows_an_error(user_driver, app_url, seeded
     assert "A project must be set." in result["text"]
     assert count_timesheets_named(test_db, name) == 0
 
+@pytest.mark.requiresDb
+@pytest.mark.parametrize("action", ["Create", "Edit"])
+def test_timesheet_with_a_missing_project_is_not_saved(user_driver, app_url, seeded_data, test_db, action):
+    path = "/Timesheets/Create" if action == "Create" else f"/Timesheets/Edit/{seeded_data.timesheet_id}"
+    name = f"pytest {action} with a missing project"
+    fields = valid_form_fields(seeded_data, name) | {"ProjectID": str(MISSING_ID)}
+    result = post_from_browser(user_driver, app_url, path, fields)
+
+    assert PROJECT_NOT_FOUND_MESSAGE in result["text"]
+    assert count_timesheets_named(test_db, name) == 0
+
 
 # --- Row level security: a timesheet in another of the user's orgs ---
 
@@ -394,7 +409,7 @@ def test_create_post_with_other_org_project_is_rejected(user_driver, app_url, se
     fields = valid_form_fields(seeded_data, name, project_id=rls_timesheets.other_org_project_id)
     result = post_from_browser(user_driver, app_url, "/Timesheets/Create", fields)
 
-    assert "Save failed" in result["text"]
+    assert PROJECT_NOT_FOUND_MESSAGE in result["text"]
     assert count_timesheets_named(test_db, name) == 0
 
 @pytest.mark.requiresDb
@@ -406,7 +421,7 @@ def test_edit_post_moving_timesheet_to_other_org_project_is_rejected(user_driver
                                project_id=rls_timesheets.other_org_project_id)
     result = post_from_browser(user_driver, app_url, f"/Timesheets/Edit/{timesheet_id}", fields)
 
-    assert "Update failed" in result["text"]
+    assert PROJECT_NOT_FOUND_MESSAGE in result["text"]
     assert get_timesheet(test_db, timesheet_id) == before
 
 
