@@ -322,6 +322,9 @@ def test_cost_entry_with_a_missing_project_category_or_currency_is_not_saved(
     result = post_from_browser(user_driver, app_url, path, fields)
 
     assert PARENT_NOT_FOUND_MESSAGE in result["text"]
+    # The form is shown again with the user's input
+    assert urlsplit(result["url"]).path == path, result["url"]
+    assert f'value="{name}"' in result["text"]
     assert count_cost_entries_named(test_db, name) == 0
 
 
@@ -351,7 +354,7 @@ def test_edit_post_for_other_org_cost_entry_is_rejected(user_driver, app_url, se
                                currency_id=seeded_currency_id(test_db, seeded_data))
     result = post_from_browser(user_driver, app_url, f"/CostEntries/Edit/{cost_entry_id}", fields)
 
-    assert urlsplit(result["url"]).path == "/CostEntries/List", result["url"]
+    assert urlsplit(result["url"]).path == f"/CostEntries/Edit/{cost_entry_id}", result["url"]
     assert "Not found" in result["text"]
     assert get_cost_entry_name(test_db, cost_entry_id) == OTHER_ORG_COST_ENTRY_NAME
 
@@ -392,7 +395,7 @@ def test_edit_post_moving_cost_entry_to_other_org_project_or_category_is_rejecte
         currency_id=seeded_currency_id(test_db, seeded_data))
     result = post_from_browser(user_driver, app_url, f"/CostEntries/Edit/{cost_entry_id}", fields)
 
-    assert urlsplit(result["url"]).path == "/CostEntries/List", result["url"]
+    assert urlsplit(result["url"]).path == f"/CostEntries/Edit/{cost_entry_id}", result["url"]
     assert PARENT_NOT_FOUND_MESSAGE in result["text"]
     assert get_cost_entry(test_db, cost_entry_id) == before
 

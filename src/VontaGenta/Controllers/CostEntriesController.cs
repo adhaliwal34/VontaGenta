@@ -148,13 +148,12 @@ namespace VontaGenta.Controllers
             {
                 var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
 
+                // Show the form again with the user's input, even if the lists can't be loaded.
                 if (!string.IsNullOrEmpty(errors))
                 {
                     SetError(errors);
-                    return RedirectToAction(nameof(List), new { vm.Year, vm.Month, vm.Page, vm.ItemsPerPage });
                 }
 
-                // TODO ensure we are not overwriting fields already selected by the user
                 return View(vm);
             }
 
@@ -171,16 +170,14 @@ namespace VontaGenta.Controllers
             {
                 SetError(dto.AppError);
 
-                // TODO ensure we are not override the error above. Can allow for multiple error messages.
                 var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
 
+                // Show the form again with the user's input, even if the lists can't be loaded.
                 if (!string.IsNullOrEmpty(errors))
                 {
                     SetError(errors);
-                    return RedirectToAction(nameof(List), new { vm.Year, vm.Month, vm.Page, vm.ItemsPerPage });
                 }
 
-                // TODO ensure we are not overwriting fields already selected by the user
                 return View(vm);
             }
 
@@ -239,10 +236,10 @@ namespace VontaGenta.Controllers
             {
                 var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
 
+                // Show the form again with the user's input, even if the lists can't be loaded.
                 if (!string.IsNullOrEmpty(errors))
                 {
                     SetError(errors);
-                    return RedirectToAction(nameof(List), new { vm.Year, vm.Month, vm.Page, vm.ItemsPerPage });
                 }
 
                 return View(vm);
@@ -257,7 +254,16 @@ namespace VontaGenta.Controllers
             if (!dto.IsSuccess)
             {
                 SetError(dto.AppError);
-                return RedirectToAction(nameof(List), new { vm.Year, vm.Month, vm.Page, vm.ItemsPerPage });
+
+                var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
+
+                // Show the form again with the user's input, even if the lists can't be loaded.
+                if (!string.IsNullOrEmpty(errors))
+                {
+                    SetError(errors);
+                }
+
+                return View(vm);
             }
 
             SetStatus(dto.Status);
