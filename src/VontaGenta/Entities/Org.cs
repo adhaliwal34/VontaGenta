@@ -14,5 +14,9 @@ namespace VontaGenta.Entities
         public string AdminUserID { get; set; }
         [JsonIgnore]
         public virtual AppUser User { get; set; }
+        [JsonIgnore]
+        public virtual AppUser Admin { get; set; }
+
+        public bool IsAdmin(string userId) => AdminUserID == userId;
     }
 }

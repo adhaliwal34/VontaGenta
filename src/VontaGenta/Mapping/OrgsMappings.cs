@@ -19,6 +19,7 @@ namespace VontaGenta.Mapping
             dest.Name = source.Name;
             dest.Description = source.Description;
             dest.UserName = source.User?.Name;
+            dest.AdminName = source.Admin?.Name;
         }
 
         public static void MapTo(this OrgDTO source, OrgDetailsViewModel dest)
@@ -68,7 +69,7 @@ namespace VontaGenta.Mapping
             dest.OrgDescription = source.Org?.Description;
         }
 
-        // When editing an org keep the existing user. It should not be overwritten.
+        // When editing an org keep the existing creator and admin. They should not be overwritten.
         public static void MapTo(this Org source, Org dest)
         {
             dest.Name = source.Name;

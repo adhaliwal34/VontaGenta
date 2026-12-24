@@ -35,24 +35,6 @@ namespace VontaGenta.Data
             })).ToList();
         }
 
-        public async Task<bool> IsOrgMember(string userId, int orgId, CancellationToken ct)
-        {
-            var parameters = new { AppUserId = userId, OrgId = orgId };
-            var sql = @"SELECT
-                        true
-                        FROM userorgs
-                        WHERE userorgs.appuserid = @AppUserId
-                        AND userorgs.orgid = @OrgId;";
-
-            var command = new CommandDefinition(
-                sql,
-                parameters,
-                cancellationToken: ct
-            );
-
-            return (await Connection.QueryAsync<bool>(command)).FirstOrDefault();
-        }
-
         public async Task<int> LeaveOrg(string userId, int orgId, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             if (orgId == 0)

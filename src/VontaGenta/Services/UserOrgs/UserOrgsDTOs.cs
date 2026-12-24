@@ -32,6 +32,9 @@ namespace VontaGenta.Services
 
     public class DeleteUserOrgsDTO : RequestStatus { }
 
-    public class LeaveOrgDTO : RequestStatus { }
+    public class LeaveOrgDTO : RequestStatus
+    {
+        public const string AdminCannotLeave = "Error: You are the admin of this org. Make another member the admin before you leave.";
+    }
 
 }

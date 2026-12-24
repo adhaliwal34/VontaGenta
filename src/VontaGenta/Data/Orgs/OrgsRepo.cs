@@ -65,10 +65,12 @@ namespace VontaGenta.Data
             var parameters = new { Id = orgId, AppUserId = userId };
             var sql = @"SELECT
                     orgs.*
-                    ,aspnetusers.*
+                    ,creators.*
+                    ,admins.*
                     FROM userorgs
                     INNER JOIN orgs ON orgs.id = userorgs.orgid
-                    INNER JOIN aspnetusers ON aspnetusers.id = orgs.appuserid
+                    INNER JOIN aspnetusers creators ON creators.id = orgs.appuserid
+                    INNER JOIN aspnetusers admins ON admins.id = orgs.adminuserid
                     WHERE
                     orgs.id = @Id
                     AND userorgs.appuserid = @AppUserId;";
@@ -79,9 +81,10 @@ namespace VontaGenta.Data
                 cancellationToken: ct
             );
 
-            return (await Connection.QueryAsync<Org, AppUser, Org>(command, (org, appUser) =>
+            return (await Connection.QueryAsync<Org, AppUser, AppUser, Org>(command, (org, creator, admin) =>
             {
-                org.User = appUser;
+                org.User = creator;
+                org.Admin = admin;
                 return org;
             })).FirstOrDefault();
         }
@@ -126,6 +129,7 @@ namespace VontaGenta.Data
             return 1;
         }
 
+        // Update the org if user is its admin.
         public async Task<int> UpdateOrg(Org org, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             if (org == null)
@@ -135,8 +139,8 @@ namespace VontaGenta.Data
 
             var tran = tx ?? Transaction;
 
-            var parameters = new { Id = org.ID, org.Name, org.Description, AppUserId = userId };
-            var sql = "UPDATE orgs SET name = @Name, description = @Description WHERE id = @Id AND appuserid = @AppUserId;";
+            var parameters = new { Id = org.ID, org.Name, org.Description, AdminUserId = userId };
+            var sql = "UPDATE orgs SET name = @Name, description = @Description WHERE id = @Id AND adminuserid = @AdminUserId;";
 
             var command = new CommandDefinition(
                 sql,
@@ -148,6 +152,8 @@ namespace VontaGenta.Data
             return await Connection.ExecuteAsync(command);
         }
 
+        // Delete the org, with its members and invites, if user is its admin. If this returns 0 the caller must
+        // roll back, because the members and invites have already been deleted.
         public async Task<int> DeleteOrg(Org org, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)
         {
             if (org == null)
@@ -183,8 +189,8 @@ namespace VontaGenta.Data
 
             await Connection.ExecuteAsync(command);
 
-            var parameters3 = new { Id = org.ID };
-            var sql3 = "DELETE FROM orgs WHERE id = @Id;";
+            var parameters3 = new { Id = org.ID, AdminUserId = userId };
+            var sql3 = "DELETE FROM orgs WHERE id = @Id AND adminuserid = @AdminUserId;";
 
             command = new CommandDefinition(
                 sql3,

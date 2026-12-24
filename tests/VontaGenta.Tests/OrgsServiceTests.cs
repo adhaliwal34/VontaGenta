@@ -15,7 +15,7 @@ namespace VontaGenta.Tests
         private readonly Mock<IUnitOfWork> _unitOfWork = new();
         private readonly Mock<ILogger<OrgsService>> _logger = new();
         private readonly InvalidOperationException _exception = new("Database down");
-        private readonly Org _org = new() { ID = OrgId, AppUserID = UserId, Name = "Org" };
+        private readonly Org _org = new() { ID = OrgId, AppUserID = UserId, AdminUserID = UserId, Name = "Org" };
         private readonly OrgsService _service;
 
         public OrgsServiceTests()
@@ -45,17 +45,6 @@ namespace VontaGenta.Tests
         }
 
         [Fact]
-        public async Task GetOrgReportsADatabaseErrorNotNotFound()
-        {
-            _unitOfWork.Setup(u => u.Orgs.GetOrg(OrgId, UserId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
-
-            var dto = await _service.GetOrg(OrgId, UserId, CancellationToken.None);
-
-            Assert.Equal("Error getting the org.", dto.AppError);
-            VerifyLogged(LogLevel.Error, _exception);
-        }
-
-        [Fact]
         public async Task GetOrgAndRelatedFieldsReportsADatabaseErrorNotNotFound()
         {
             _unitOfWork.Setup(u => u.Orgs.GetOrgAndRelatedFields(OrgId, UserId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
@@ -64,6 +53,42 @@ namespace VontaGenta.Tests
 
             Assert.Equal("Error getting the org.", dto.AppError);
             VerifyLogged(LogLevel.Error, _exception);
+        }
+
+        [Fact]
+        public async Task GetOrgAsAdminReturnsTheOrgToItsAdmin()
+        {
+            _unitOfWork.Setup(u => u.Orgs.GetOrgAndRelatedFields(OrgId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(_org);
+
+            var dto = await _service.GetOrgAsAdmin(OrgId, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Same(_org, dto.Org);
+        }
+
+        [Fact]
+        public async Task GetOrgAsAdminReturnsNotFoundForAnOrgTheUserIsNotIn()
+        {
+            _unitOfWork.Setup(u => u.Orgs.GetOrgAndRelatedFields(OrgId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync((Org?)null);
+
+            var dto = await _service.GetOrgAsAdmin(OrgId, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+        }
+
+        [Fact]
+        public async Task TheCreatorIsRefusedWhenSomeoneElseIsTheAdmin()
+        {
+            _org.AdminUserID = "admin-1";
+            _unitOfWork.Setup(u => u.Orgs.GetOrgAndRelatedFields(OrgId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(_org);
+
+            var getDto = await _service.GetOrgAsAdmin(OrgId, UserId, CancellationToken.None);
+            var updateDto = await _service.UpdateOrg(_org, UserId, CancellationToken.None);
+            var deleteDto = await _service.DeleteOrg(OrgId, UserId, CancellationToken.None);
+
+            Assert.All([getDto.AppError, updateDto.AppError, deleteDto.AppError],
+                error => Assert.Equal("Error: Action not allowed", error));
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Fact]
@@ -103,9 +128,9 @@ namespace VontaGenta.Tests
         }
 
         [Fact]
-        public async Task UpdateOrgReturnsNotFoundForAnOrgTheUserDidNotCreate()
+        public async Task UpdateOrgRollsBackWhenTheUserStoppedBeingTheAdminMeanwhile()
         {
-            // The repo only updates orgs the user created
+            // The repo only updates orgs the user is the admin of
             _unitOfWork.Setup(u => u.Orgs.UpdateOrg(_org, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
 
             var dto = await _service.UpdateOrg(_org, UserId, CancellationToken.None);

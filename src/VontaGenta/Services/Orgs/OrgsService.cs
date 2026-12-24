@@ -44,32 +44,6 @@ namespace VontaGenta.Services
             return dto;
         }
 
-        public async Task<GetOrgDTO> GetOrg(int id, string userId, CancellationToken ct)
-        {
-            var dto = new GetOrgDTO();
-
-            try
-            {
-                dto.Org = await _unitOfWork.Orgs.GetOrg(id, userId, ct);
-
-                if (dto.Org == null)
-                {
-                    dto.AppError = "Error: Not found";
-                }
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting org {OrgId}", id);
-                dto.AppError = "Error getting the org.";
-            }
-
-            return dto;
-        }
-
         public async Task<GetOrgDTO> GetOrgAndRelatedFields(int id, string userId, CancellationToken ct)
         {
             var dto = new GetOrgDTO();
@@ -91,6 +65,19 @@ namespace VontaGenta.Services
             {
                 _logger.LogError(ex, "Error getting org {OrgId}", id);
                 dto.AppError = "Error getting the org.";
+            }
+
+            return dto;
+        }
+
+        // Gets the org for a page that only its admin can use.
+        public async Task<GetOrgDTO> GetOrgAsAdmin(int id, string userId, CancellationToken ct)
+        {
+            var dto = await GetOrgAndRelatedFields(id, userId, ct);
+
+            if (dto.IsSuccess && !dto.Org.IsAdmin(userId))
+            {
+                dto.AppError = "Error: Action not allowed";
             }
 
             return dto;
@@ -154,7 +141,13 @@ namespace VontaGenta.Services
                     return dto;
                 }
 
-                // Mapping should never overwrite user
+                if (!storedOrg.IsAdmin(userId))
+                {
+                    dto.AppError = "Error: Action not allowed";
+                    return dto;
+                }
+
+                // Mapping should never overwrite the creator or the admin
                 org.MapTo(storedOrg);
 
                 await _unitOfWork.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
@@ -203,9 +196,9 @@ namespace VontaGenta.Services
                     return dto;
                 }
 
-                if (org.AppUserID != userId)
+                if (!org.IsAdmin(userId))
                 {
-                    dto.AppError = "Error: Not found";
+                    dto.AppError = "Error: Action not allowed";
                     return dto;
                 }
 

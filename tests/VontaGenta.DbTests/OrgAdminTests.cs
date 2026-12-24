@@ -20,7 +20,7 @@ namespace VontaGenta.DbTests
 
             Assert.Equal(userId, org.AppUserID);
             Assert.Equal(userId, org.AdminUserID);
-            Assert.True(await uow.UserOrgs.IsOrgMember(userId, org.ID, ct));
+            Assert.Single(await uow.UserOrgs.GetUsersInOrg(org.ID, ct), m => m.AppUserID == userId);
         }
 
         [Fact]

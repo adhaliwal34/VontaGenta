@@ -1,0 +1,167 @@
+"""Only an org's admin can edit it, delete it and send invites, and the admin can't leave.
+
+The org fixture creates, for each test, an org that the normal user created but
+whose admin is the admin user. Both are members. So the normal user is refused,
+although they created the org, and the admin user isn't.
+"""
+
+import pytest
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+
+from app_under_test import admin_connect
+from db_data_management import create_org_membership
+
+ORG_NAME = "Org with another admin"
+NOT_ALLOWED_MESSAGE = "Error: Action not allowed"
+ADMIN_CANNOT_LEAVE_MESSAGE = "Make another member the admin before you leave."
+
+# Runs in the page. fetch follows the redirect, so the text is the page it ended up on.
+POST_SCRIPT = """
+const [path, fields, done] = arguments;
+const tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
+if (!tokenInput) {
+    done({error: 'No antiforgery token on ' + location.pathname});
+    return;
+}
+fetch(path, {
+    method: 'POST',
+    credentials: 'same-origin',
+    body: new URLSearchParams({...fields, __RequestVerificationToken: tokenInput.value}),
+})
+    .then(async response => done({status: response.status, url: response.url, text: await response.text()}))
+    .catch(error => done({error: String(error)}));
+"""
+
+
+@pytest.fixture
+def org_id(test_db, seeded_data):
+    """Creates the org for one test, and removes what's left of it afterwards."""
+    with admin_connect(test_db.name) as conn, conn.transaction(), conn.cursor() as cursor:
+        new_org_id = create_org_membership(cursor, seeded_data.admin_id, ORG_NAME, is_active=False)
+        cursor.execute("INSERT INTO userorgs (appuserid, orgid) VALUES (%s, %s)", (seeded_data.user_id, new_org_id))
+        cursor.execute("UPDATE orgs SET appuserid = %s WHERE id = %s", (seeded_data.user_id, new_org_id))
+
+    yield new_org_id
+
+    with admin_connect(test_db.name) as conn, conn.transaction(), conn.cursor() as cursor:
+        cursor.execute("DELETE FROM orginvites WHERE orgid = %s", (new_org_id,))
+        cursor.execute("DELETE FROM userorgs WHERE orgid = %s", (new_org_id,))
+        cursor.execute("DELETE FROM orgs WHERE id = %s", (new_org_id,))
+
+
+def get_org(test_db, org_id):
+    """The org's name, and its number of members and invites. None if it doesn't exist."""
+    with admin_connect(test_db.name) as conn:
+        return conn.execute(
+            """SELECT name,
+                      (SELECT count(*) FROM userorgs WHERE orgid = orgs.id),
+                      (SELECT count(*) FROM orginvites WHERE orgid = orgs.id)
+               FROM orgs WHERE id = %s""",
+            (org_id,)).fetchone()
+
+
+def post_from_browser(driver, app_url, path, fields):
+    """POSTs a form to the app from the logged-in browser and returns the page it ended up on."""
+    # Any page that renders the layout has a token in its logout form
+    driver.get(f"{app_url}/Orgs")
+    driver.set_script_timeout(30)
+    result = driver.execute_async_script(POST_SCRIPT, path, fields)
+    assert "error" not in result, result["error"]
+    assert result["status"] == 200, result["url"]
+    return result
+
+
+def wait_for_message(driver, text):
+    WebDriverWait(driver, timeout=10).until(
+        EC.visibility_of_element_located((By.XPATH, f"//div[contains(., \"{text}\")]"))
+    )
+
+
+def org_links(driver, app_url, org_id):
+    """The text of the links to this org on the orgs list."""
+    driver.get(f"{app_url}/Orgs")
+    WebDriverWait(driver, timeout=10).until(EC.presence_of_element_located((By.XPATH, f"//td[contains(., '{ORG_NAME}')]")))
+    return [link.text for link in driver.find_elements(By.XPATH, f"//a[starts-with(@href, '/Orgs/') and contains(@href, '/{org_id}')]")]
+
+
+@pytest.mark.requiresDb
+class TestMemberWhoIsNotTheAdmin:
+
+    def test_list_only_offers_leaving(self, user_driver, app_url, org_id):
+        assert org_links(user_driver, app_url, org_id) == ["Leave"]
+
+    def test_details_shows_the_admin_and_no_edit_link(self, user_driver, app_url, org_id):
+        user_driver.get(f"{app_url}/Orgs/Details/{org_id}")
+
+        admin_name = WebDriverWait(user_driver, timeout=10).until(EC.visibility_of_element_located(
+            (By.XPATH, "//dt[normalize-space()='Admin']/following-sibling::dd[1]")))
+        creator_name = user_driver.find_element(
+            By.XPATH, "//dt[normalize-space()='Creator']/following-sibling::dd[1]")
+        assert admin_name.text == "Test Admin"
+        assert creator_name.text == "Test User"
+        assert not user_driver.find_elements(By.XPATH, "//a[starts-with(@href, '/Orgs/Edit')]")
+
+    @pytest.mark.parametrize("action", ["Edit", "Delete", "AddInvites"])
+    def test_admin_pages_are_refused(self, user_driver, app_url, org_id, action):
+        user_driver.get(f"{app_url}/Orgs/{action}/{org_id}")
+
+        wait_for_message(user_driver, NOT_ALLOWED_MESSAGE)
+        assert f"/Orgs/{action}" not in user_driver.current_url
+
+    @pytest.mark.parametrize("action, fields", [
+        ("Edit", {"Name": "Changed", "Description": "changed"}),
+        ("Edit", {"Name": ""}),
+        ("Delete", {}),
+        ("AddInvites", {"emailsToInvite": "someone@vontagenta.test"}),
+    ], ids=["edit", "invalid_edit", "delete", "invite"])
+    def test_posts_are_refused(self, user_driver, app_url, test_db, org_id, action, fields):
+        result = post_from_browser(user_driver, app_url, f"/Orgs/{action}/{org_id}", fields)
+
+        assert NOT_ALLOWED_MESSAGE in result["text"]
+        assert get_org(test_db, org_id) == (ORG_NAME, 2, 0)
+
+    def test_member_can_leave(self, user_driver, app_url, test_db, org_id):
+        user_driver.get(f"{app_url}/Orgs/Leave/{org_id}")
+        WebDriverWait(user_driver, timeout=10).until(
+            EC.element_to_be_clickable((By.XPATH, "//input[@type='submit' and @value='Leave']"))).click()
+
+        wait_for_message(user_driver, "Left organisation")
+        assert get_org(test_db, org_id) == (ORG_NAME, 1, 0)
+
+
+@pytest.mark.requiresDb
+class TestAdminWhoIsNotTheCreator:
+
+    def test_list_offers_the_admin_actions(self, admin_driver, app_url, org_id):
+        assert org_links(admin_driver, app_url, org_id) == ["Edit", "Details", "Delete", "Invite to org"]
+
+    def test_admin_can_edit(self, admin_driver, app_url, test_db, org_id):
+        admin_driver.get(f"{app_url}/Orgs/Edit/{org_id}")
+        name = WebDriverWait(admin_driver, timeout=10).until(EC.element_to_be_clickable((By.ID, "Name")))
+        name.clear()
+        name.send_keys("Renamed org")
+        name.submit()
+
+        wait_for_message(admin_driver, "Item updated")
+        assert get_org(test_db, org_id) == ("Renamed org", 2, 0)
+
+    def test_admin_can_delete(self, admin_driver, app_url, test_db, org_id):
+        admin_driver.get(f"{app_url}/Orgs/Delete/{org_id}")
+        WebDriverWait(admin_driver, timeout=10).until(
+            EC.element_to_be_clickable((By.XPATH, "//input[@type='submit' and @value='Delete']"))).click()
+
+        wait_for_message(admin_driver, "Item deleted")
+        assert get_org(test_db, org_id) is None
+
+    def test_admin_cannot_leave(self, admin_driver, app_url, test_db, org_id):
+        admin_driver.get(f"{app_url}/Orgs/Leave/{org_id}")
+        wait_for_message(admin_driver, ADMIN_CANNOT_LEAVE_MESSAGE)
+        assert "/Orgs/Leave" not in admin_driver.current_url
+
+        result = post_from_browser(admin_driver, app_url, f"/Orgs/Leave/{org_id}", {})
+        assert ADMIN_CANNOT_LEAVE_MESSAGE in result["text"]
+        assert get_org(test_db, org_id) == (ORG_NAME, 2, 0)
+
+# cSpell:ignore parametrize antiforgery orginvites userorgs orgid appuserid

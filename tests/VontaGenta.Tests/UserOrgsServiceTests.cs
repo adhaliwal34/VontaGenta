@@ -1,5 +1,6 @@
 using System.Data;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Services;
@@ -20,8 +21,8 @@ namespace VontaGenta.Tests
         {
             _service = new UserOrgsService(_unitOfWork.Object, _logger.Object);
 
-            _unitOfWork.Setup(u => u.UserOrgs.IsOrgMember(UserId, OrgId, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(true);
+            _unitOfWork.Setup(u => u.Orgs.GetOrg(OrgId, UserId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new Org { ID = OrgId, AdminUserID = "admin-1" });
         }
 
         [Fact]
@@ -57,9 +58,9 @@ namespace VontaGenta.Tests
         }
 
         [Fact]
-        public async Task LeaveOrgReportsAFailedMembershipCheckAsAnErrorNotAsNotFound()
+        public async Task LeaveOrgReportsAFailedLookupAsAnErrorNotAsNotFound()
         {
-            _unitOfWork.Setup(u => u.UserOrgs.IsOrgMember(UserId, OrgId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
+            _unitOfWork.Setup(u => u.Orgs.GetOrg(OrgId, UserId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.LeaveOrg(UserId, OrgId, CancellationToken.None);
 
@@ -88,6 +89,36 @@ namespace VontaGenta.Tests
 
             Assert.Equal("Error: Not found", dto.AppError);
             VerifyRolledBack();
+        }
+
+        [Fact]
+        public async Task LeaveOrgRefusesTheAdmin()
+        {
+            _unitOfWork.Setup(u => u.Orgs.GetOrg(OrgId, UserId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new Org { ID = OrgId, AdminUserID = UserId });
+
+            var dto = await _service.LeaveOrg(UserId, OrgId, CancellationToken.None);
+
+            Assert.Equal(LeaveOrgDTO.AdminCannotLeave, dto.AppError);
+            _unitOfWork.Verify(u => u.UserOrgs.LeaveOrg(UserId, OrgId, It.IsAny<CancellationToken>(), null), Times.Never);
+        }
+
+        [Fact]
+        public async Task LeaveOrgRefusesAUserMadeTheAdminMeanwhile()
+        {
+            // The database checks that the admin is a member when the transaction commits
+            var exception = new PostgresException("Database error", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation);
+            _unitOfWork.Setup(u => u.UserOrgs.LeaveOrg(UserId, OrgId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _unitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ThrowsAsync(exception);
+
+            var dto = await _service.LeaveOrg(UserId, OrgId, CancellationToken.None);
+
+            Assert.Equal(LeaveOrgDTO.AdminCannotLeave, dto.AppError);
+            Assert.Null(dto.Status);
+            _logger.Verify(l => l.Log(LogLevel.Warning, It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(), exception,
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
+            _logger.VerifyNoOtherCalls();
+            _unitOfWork.Verify(u => u.RollbackAsync(CancellationToken.None), Times.Once);
         }
 
         [Fact]
