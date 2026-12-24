@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# One-time (re-runnable) database bootstrap for the Azure environment.
+# Sets up the database for the Azure environment. Run it again to apply new migrations.
 #
-# Creates the schema owner and app roles, loads DatabaseSetup/*.sql, and grants
-# the app role DML rights. Mirrors DatabaseSetup/01..03 but works with Azure's
-# non-superuser admin and doesn't need the Docker /vonta-sql mount.
+# Creates the schema owner and app roles, grants the app role DML rights and runs
+# the migrations as the owner. Mirrors DatabaseSetup/01 and 02 but works with
+# Azure's non-superuser admin.
 #
-# Needs: terraform (state already applied), az (logged in), psql.
+# Needs: terraform (state already applied), az (logged in), psql, dotnet SDK.
 # Your IP must be in allowed_client_ips in terraform.tfvars.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 tf_dir="$repo_root/infra/terraform"
-sql_dir="$repo_root/DatabaseSetup"
 
 tf_out() { terraform -chdir="$tf_dir" output -raw "$1"; }
 
@@ -55,26 +54,16 @@ SQL
 } | PGUSER="$admin" PGPASSWORD="$admin_pw" psql -v ON_ERROR_STOP=1 -q \
   -v owner="$owner" -v app="$app" -v db="$db"
 
-export PGUSER="$owner" PGPASSWORD="$owner_pw"
-
-if [[ "$(psql -tAc "SELECT to_regclass('public.clients') IS NOT NULL")" == "t" ]]; then
-  echo "==> Schema already present, skipping schema and seed"
-else
-  echo "==> Loading schema and seed data"
-  # Each file wraps itself in BEGIN/COMMIT.
-  psql -v ON_ERROR_STOP=1 -q \
-    -f "$sql_dir/vonta_genta_db_schema.sql" \
-    -f "$sql_dir/vonta_genta_db_seed.sql"
-fi
-
 echo "==> Granting app role access"
-psql -v ON_ERROR_STOP=1 -q -v app="$app" <<'SQL'
+# Before the migrations, so that it covers every table and sequence they create.
+PGUSER="$owner" PGPASSWORD="$owner_pw" psql -v ON_ERROR_STOP=1 -q -v app="$app" <<'SQL'
 SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'app') \gexec
-SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', :'app') \gexec
-SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', :'app') \gexec
--- Tables the owner creates later (schema changes) get the same rights.
 SELECT format('ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I', :'app') \gexec
 SELECT format('ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %I', :'app') \gexec
 SQL
+
+echo "==> Running the migrations"
+VONTA_MIGRATIONS_CONNECTION_STRING="Host=$host;Port=5432;Database=$db;Username=$owner;Password=$owner_pw;SSL Mode=Require" \
+  dotnet run --project "$repo_root/src/VontaGenta.Migrations"
 
 echo "==> Database ready"

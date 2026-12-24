@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\VontaGenta\VontaGenta.csproj" />
+    <ProjectReference Include="..\..\src\VontaGenta.Migrations\VontaGenta.Migrations.csproj" />
   </ItemGroup>
 
   <ItemGroup>

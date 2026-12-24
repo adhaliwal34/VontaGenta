@@ -1,8 +1,8 @@
 """A throwaway database and app instance for one test run.
 
 The database is created on the PostgreSQL server named in the standard libpq
-environment variables (PGHOST, PGPORT, PGUSER, PGPASSWORD), loaded with
-VontaGenta's schema and seed data, and dropped at the end of the run. The app
+environment variables (PGHOST, PGPORT, PGUSER, PGPASSWORD), set up with
+VontaGenta's migrations, and dropped at the end of the run. The app
 is built from the VontaGenta repo this folder sits in and started against it
 on a free local port.
 """
@@ -27,6 +27,7 @@ from psycopg import sql
 TESTS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TESTS_DIR.parents[1]
 BUILD_DIR = TESTS_DIR / ".app-build"
+MIGRATIONS_BUILD_DIR = TESTS_DIR / ".migrations-build"
 NAME_PREFIX = "vonta_test_"
 APP_START_TIMEOUT_SECONDS = 120
 
@@ -54,16 +55,23 @@ def app_working_dir():
 
 @dataclass(frozen=True)
 class ThrowawayDatabase:
-    """A database created for one run, and the login role the app uses for it."""
+    """A database created for one run, the role that owns its tables and the role the app uses."""
     name: str
+    owner_role: str
+    owner_password: str
     app_role: str
     app_password: str
 
     def app_connection_string(self):
+        return self._connection_string(self.app_role, self.app_password)
+
+    def owner_connection_string(self):
+        return self._connection_string(self.owner_role, self.owner_password)
+
+    def _connection_string(self, role, password):
         host = os.getenv("PGHOST", "localhost")
         port = os.getenv("PGPORT", "5432")
-        return (f"Host={host};Port={port};Database={self.name};"
-                f"Username={self.app_role};Password={self.app_password}")
+        return f"Host={host};Port={port};Database={self.name};Username={role};Password={password}"
 
 
 CONNECT_TIMEOUT_SECONDS = 10
@@ -99,37 +107,43 @@ def check_server():
         )
 
 
-def create_throwaway_database():
-    """Creates a database with the schema and seed data, plus a login role for the app.
+def create_throwaway_database(migrations_dll):
+    """Creates a database, its owner and app roles, and runs the migrations as the owner.
 
-    The app role gets the same grants as DatabaseSetup/03-app-user.sql. It
+    The app role gets the same grants as DatabaseSetup/02-app-user.sql. It
     doesn't own the tables and isn't a superuser, so row level security applies
     to it as it does in production.
     """
     suffix = f"{datetime.now():%Y%m%d_%H%M%S}_{secrets.token_hex(3)}"
     db = ThrowawayDatabase(
         name=f"{NAME_PREFIX}{suffix}",
+        owner_role=f"{NAME_PREFIX}owner_{suffix}",
+        owner_password=secrets.token_urlsafe(24),
         app_role=f"{NAME_PREFIX}app_{suffix}",
         app_password=secrets.token_urlsafe(24),
     )
     db_name = sql.Identifier(db.name)
-    role = sql.Identifier(db.app_role)
-    setup_dir = REPO_ROOT / "DatabaseSetup"
+    owner = sql.Identifier(db.owner_role)
+    app = sql.Identifier(db.app_role)
 
     try:
         with admin_connect() as conn:
             conn.execute(sql.SQL("CREATE DATABASE {} WITH ENCODING 'UTF8'").format(db_name))
-            conn.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(role, sql.Literal(db.app_password)))
-            conn.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(db_name, role))
+            conn.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(owner, sql.Literal(db.owner_password)))
+            conn.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(app, sql.Literal(db.app_password)))
+            conn.execute(sql.SQL("GRANT ALL PRIVILEGES ON DATABASE {} TO {}").format(db_name, owner))
+            conn.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(db_name, app))
 
         with admin_connect(db.name) as conn:
-            for script in ("vonta_genta_db_schema.sql", "vonta_genta_db_seed.sql"):
-                conn.execute((setup_dir / script).read_text(encoding="utf-8"))
+            conn.execute(sql.SQL("GRANT ALL ON SCHEMA public TO {}").format(owner))
+            # The app role gets access to the tables as the migrations create them
+            conn.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(app))
+            default_privileges = sql.SQL("ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public ").format(owner)
+            conn.execute(default_privileges + sql.SQL(
+                "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {}").format(app))
+            conn.execute(default_privileges + sql.SQL("GRANT USAGE, SELECT ON SEQUENCES TO {}").format(app))
 
-            conn.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(role))
-            conn.execute(sql.SQL(
-                "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {}").format(role))
-            conn.execute(sql.SQL("GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {}").format(role))
+        run_migrations(migrations_dll, db)
     except BaseException:
         drop_throwaway_database(db)
         raise
@@ -138,30 +152,52 @@ def create_throwaway_database():
     return db
 
 
+def run_migrations(migrations_dll, db):
+    """Runs the scripts in DatabaseSetup/migrations as the role that owns the tables."""
+    result = subprocess.run(
+        ["dotnet", str(migrations_dll)],
+        capture_output=True,
+        text=True,
+        env=os.environ | {"VONTA_MIGRATIONS_CONNECTION_STRING": db.owner_connection_string()},
+        timeout=300,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"The migrations failed (exit code {result.returncode}).\n{result.stdout}\n{result.stderr}")
+
+
 def drop_throwaway_database(db):
-    """Drops the database, ending any connections still open to it, then the app role."""
+    """Drops the database, ending any connections still open to it, then its roles."""
     with admin_connect() as conn:
         conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(db.name)))
-        conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(db.app_role)))
+        for role in (db.app_role, db.owner_role):
+            conn.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
     print(f"\nDropped database {db.name}")
 
 
-def build_app():
-    """Builds the app into a folder of its own and returns the path to its DLL.
+def build_project(name, output_dir):
+    """Builds a project in src into a folder of its own and returns the path to its DLL.
 
     A separate output folder means the build doesn't touch the files of a copy
     of the app you may already be running from the normal bin folder.
     """
     result = subprocess.run(
-        ["dotnet", "build", str(project_dir() / "VontaGenta.csproj"),
-         "--output", str(BUILD_DIR), "--nologo", "--verbosity", "quiet"],
+        ["dotnet", "build", str(REPO_ROOT / "src" / name / f"{name}.csproj"),
+         "--output", str(output_dir), "--nologo", "--verbosity", "quiet"],
         capture_output=True,
         text=True,
         timeout=600,
     )
     if result.returncode != 0:
         raise RuntimeError(f"dotnet build failed (exit code {result.returncode}).\n{result.stdout}\n{result.stderr}")
-    return BUILD_DIR / "VontaGenta.dll"
+    return output_dir / f"{name}.dll"
+
+
+def build_app():
+    return build_project("VontaGenta", BUILD_DIR)
+
+
+def build_migrations():
+    return build_project("VontaGenta.Migrations", MIGRATIONS_BUILD_DIR)
 
 
 def app_environment(db, url=None):

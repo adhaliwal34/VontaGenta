@@ -130,10 +130,10 @@ your machine, which is why it needs a local `psql` client and why your IP has to
 be in `allowed_client_ips`.
 
 The script creates two roles. `vonta_genta_db_user` owns the schema and
-`vonta_genta_app_user` is the role the app logs in as. It then loads
-[DatabaseSetup](../DatabaseSetup) and gives the app role access. You can run it
-more than once: if the schema is already loaded, it skips the load and resets the
-role passwords to the values in Key Vault.
+`vonta_genta_app_user` is the role the app logs in as. It then gives the app role
+access and runs the [migrations](../DatabaseSetup/migrations) as the owner. You can
+run it more than once: it resets the role passwords to the values in Key Vault and
+only runs migrations that the database hasn't had.
 
 ## 3. Deploy the app (in Git Bash)
 
