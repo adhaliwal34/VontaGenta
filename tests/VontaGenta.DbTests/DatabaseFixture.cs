@@ -1,7 +1,9 @@
 using System.Security.Cryptography;
+using DbUp.Engine.Output;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using VontaGenta.Data;
+using VontaGenta.Migrations;
 
 [assembly: AssemblyFixture(typeof(VontaGenta.DbTests.DatabaseFixture))]
 
@@ -12,10 +14,11 @@ namespace VontaGenta.DbTests
     ///
     /// The server and superuser come from the standard libpq variables (PGHOST,
     /// PGPORT, PGUSER, PGPASSWORD), as in the acceptance tests. The fixture
-    /// creates a database with the schema and seed data, plus a login role with
-    /// the same grants as DatabaseSetup/03-app-user.sql. That role doesn't own the
-    /// tables and isn't a superuser, so row level security applies to it as it
-    /// does to the app in production. Everything is dropped at the end of the run.
+    /// creates a database, a role that owns it and a role for the app, and runs the
+    /// migrations as the owner. The app role has the same grants as in
+    /// DatabaseSetup/03-app-user.sql. It doesn't own the tables, and neither role is
+    /// a superuser, so permissions and row level security work as they do in
+    /// production. Everything is dropped at the end of the run.
     ///
     /// If PGUSER isn't set, nothing is created and the tests are skipped, except in
     /// CI, where they fail. Otherwise a mistake in the workflow could turn the row
@@ -27,6 +30,8 @@ namespace VontaGenta.DbTests
 
         private readonly string? _adminConnectionString;
         private readonly string _appPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+        private readonly string _ownerPassword = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+        private readonly string _ownerRole;
 
         public string DatabaseName { get; }
         public string AppRole { get; }
@@ -39,6 +44,7 @@ namespace VontaGenta.DbTests
             var suffix = $"{DateTime.Now:yyyyMMdd_HHmmss}_{Convert.ToHexString(RandomNumberGenerator.GetBytes(3)).ToLowerInvariant()}";
             DatabaseName = NamePrefix + suffix;
             AppRole = NamePrefix + "app_" + suffix;
+            _ownerRole = NamePrefix + "owner_" + suffix;
 
             var user = Environment.GetEnvironmentVariable("PGUSER");
             if (string.IsNullOrEmpty(user))
@@ -151,27 +157,29 @@ namespace VontaGenta.DbTests
             {
                 await conn.OpenAsync();
                 await conn.ExecuteAsync($"CREATE DATABASE {DatabaseName} WITH ENCODING 'UTF8'");
+                await conn.ExecuteAsync($"CREATE ROLE {_ownerRole} LOGIN PASSWORD '{_ownerPassword}'");
                 await conn.ExecuteAsync($"CREATE ROLE {AppRole} LOGIN PASSWORD '{_appPassword}'");
+                await conn.ExecuteAsync($"GRANT ALL PRIVILEGES ON DATABASE {DatabaseName} TO {_ownerRole}");
                 await conn.ExecuteAsync($"GRANT CONNECT ON DATABASE {DatabaseName} TO {AppRole}");
             }
 
-            var migrationsDir = Path.Combine(FindRepoRoot(), "DatabaseSetup", "migrations");
             await using (var conn = new NpgsqlConnection(AdminConnectionString(DatabaseName)))
             {
                 await conn.OpenAsync();
-                foreach (var script in new[] { "0001_initial_schema.sql", "0002_seed_data.sql" })
+                await conn.ExecuteAsync($"GRANT ALL ON SCHEMA public TO {_ownerRole}");
+
+                var ownerConnectionString = new NpgsqlConnectionStringBuilder(AdminConnectionString(DatabaseName))
                 {
-                    var sql = await File.ReadAllTextAsync(Path.Combine(migrationsDir, script));
-                    try
-                    {
-                        await conn.ExecuteAsync(sql);
-                    }
-                    catch (NpgsqlException ex)
-                    {
-                        // Every test fails if setup fails, so say which script broke
-                        // rather than leave a bare Postgres error on each one.
-                        throw new InvalidOperationException($"Loading DatabaseSetup/migrations/{script} failed: {ex.Message}", ex);
-                    }
+                    Username = _ownerRole,
+                    Password = _ownerPassword,
+                }.ConnectionString;
+                var result = Migrator.Run(ownerConnectionString, new NoOpUpgradeLog());
+                if (!result.Successful)
+                {
+                    // Every test fails if setup fails, so say which script broke
+                    // rather than leave a bare Postgres error on each one.
+                    throw new InvalidOperationException(
+                        $"Migration {result.ErrorScript?.Name} failed: {result.Error.Message}", result.Error);
                 }
 
                 // The same grants as DatabaseSetup/03-app-user.sql
@@ -188,16 +196,7 @@ namespace VontaGenta.DbTests
             await conn.OpenAsync();
             await conn.ExecuteAsync($"DROP DATABASE IF EXISTS {DatabaseName} WITH (FORCE)");
             await conn.ExecuteAsync($"DROP ROLE IF EXISTS {AppRole}");
-        }
-
-        private static string FindRepoRoot()
-        {
-            for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
-            {
-                if (File.Exists(Path.Combine(dir.FullName, "VontaGenta.sln")))
-                    return dir.FullName;
-            }
-            throw new InvalidOperationException($"Can't find VontaGenta.sln above {AppContext.BaseDirectory}.");
+            await conn.ExecuteAsync($"DROP ROLE IF EXISTS {_ownerRole}");
         }
     }
 }
