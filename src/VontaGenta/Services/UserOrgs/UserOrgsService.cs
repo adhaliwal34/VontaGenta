@@ -1,6 +1,7 @@
 using System.Data;
 using Npgsql;
 using VontaGenta.Data;
+using VontaGenta.Entities;
 
 namespace VontaGenta.Services
 {
@@ -149,5 +150,9 @@ namespace VontaGenta.Services
 
             return dto;
         }
+
+        // True for finance members and the org's admin. A database error isn't caught, as in GetActiveOrg.
+        public Task<bool> HasFinanceAccess(string userId, int orgId, CancellationToken ct) =>
+            _unitOfWork.UserOrgRoles.HasRoleOrIsAdmin(userId, orgId, OrgRoles.Finance, ct);
     }
 }

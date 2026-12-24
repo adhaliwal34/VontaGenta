@@ -28,12 +28,13 @@ namespace VontaGenta.Tests
             _service = new RevenuesService(Mock.Of<IAppTimeZonesService>(), _unitOfWork.Object, _logger.Object);
 
             _revenues.Setup(r => r.GetRevenue(RevenueId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_revenue);
+            SetFinanceAccess(true);
         }
 
         [Fact]
         public async Task GetRevenuesReportsADatabaseError()
         {
-            _revenues.Setup(r => r.GetRevenuesForOrgAndUser(OrgId, UserId, _date, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _revenues.Setup(r => r.GetRevenuesForOrg(OrgId, _date, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
 
             var dto = await _service.GetRevenues(OrgId, _date, "Etc/UTC", UserId, CancellationToken.None);
 
@@ -120,7 +121,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task UpdateRevenueReturnsNotFoundWhenTheRevenueHasJustBeenDeleted()
         {
-            // It was still there when the service checked its creator
+            // It was still there when the service loaded it
             _revenues.Setup(r => r.UpdateRevenue(_revenue, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
 
             var dto = await _service.UpdateRevenue(OrgId, _revenue, UserId, CancellationToken.None);
@@ -132,7 +133,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task DeleteRevenueReturnsNotFoundWhenTheRevenueHasJustBeenDeleted()
         {
-            // It was still there when the service checked its creator
+            // It was still there when the service loaded it
             _revenues.Setup(r => r.DeleteRevenue(RevenueId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
 
             var dto = await _service.DeleteRevenue(OrgId, RevenueId, UserId, CancellationToken.None);
@@ -142,21 +143,39 @@ namespace VontaGenta.Tests
         }
 
         [Fact]
-        public async Task AnotherUsersRevenueIsReportedAsNotFound()
+        public async Task AFinanceMemberCanUseAnotherUsersRevenue()
         {
             _revenue.AppUserID = "user-2";
             _revenues.Setup(r => r.GetRevenueAndRelatedFields(RevenueId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_revenue);
+            _revenues.Setup(r => r.UpdateRevenue(_revenue, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _revenues.Setup(r => r.DeleteRevenue(RevenueId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
 
             var getDto = await _service.GetRevenueAndRelatedFieldsById(OrgId, RevenueId, UserId, CancellationToken.None);
             var updateDto = await _service.UpdateRevenue(OrgId, _revenue, UserId, CancellationToken.None);
             var deleteDto = await _service.DeleteRevenue(OrgId, RevenueId, UserId, CancellationToken.None);
 
-            Assert.Equal("Error: Not found", getDto.AppError);
-            Assert.Null(getDto.Revenue);
-            Assert.Equal("Error: Not found", updateDto.AppError);
-            Assert.Equal("Error: Not found", deleteDto.AppError);
-            _revenues.Verify(r => r.UpdateRevenue(It.IsAny<Revenue>(), It.IsAny<CancellationToken>(), null), Times.Never);
-            _revenues.Verify(r => r.DeleteRevenue(It.IsAny<int>(), It.IsAny<CancellationToken>(), null), Times.Never);
+            Assert.Same(_revenue, getDto.Revenue);
+            Assert.Equal("Item updated", updateDto.Status);
+            Assert.Equal("Item deleted", deleteDto.Status);
+        }
+
+        [Fact]
+        public async Task AUserWithoutFinanceAccessIsRefusedEvenForTheirOwnRevenue()
+        {
+            SetFinanceAccess(false);
+
+            var listDto = await _service.GetRevenues(OrgId, _date, "Etc/UTC", UserId, CancellationToken.None);
+            var getDto = await _service.GetRevenueAndRelatedFieldsById(OrgId, RevenueId, UserId, CancellationToken.None);
+            var saveDto = await _service.SaveRevenue(OrgId, _revenue, UserId, CancellationToken.None);
+            var updateDto = await _service.UpdateRevenue(OrgId, _revenue, UserId, CancellationToken.None);
+            var deleteDto = await _service.DeleteRevenue(OrgId, RevenueId, UserId, CancellationToken.None);
+
+            Assert.All([listDto.AppError, getDto.AppError, saveDto.AppError, updateDto.AppError, deleteDto.AppError],
+                error => Assert.Equal("Error: Action not allowed", error));
+            // Nothing was read or written
+            _revenues.VerifyNoOtherCalls();
+            _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+            _unitOfWork.Verify(u => u.RollbackAsync(CancellationToken.None), Times.Exactly(5));
         }
 
         [Fact]
@@ -197,6 +216,10 @@ namespace VontaGenta.Tests
             VerifyRolledBack();
             _logger.VerifyNoOtherCalls();
         }
+
+        private void SetFinanceAccess(bool hasAccess) =>
+            _unitOfWork.Setup(u => u.UserOrgRoles.HasRoleOrIsAdmin(UserId, OrgId, "finance", It.IsAny<CancellationToken>(), null))
+                .ReturnsAsync(hasAccess);
 
         // The exception was logged once, at this level, and nothing else was logged
         private void VerifyLogged(LogLevel level, Exception exception)

@@ -12,6 +12,7 @@ namespace VontaGenta.Controllers
 {
     [Authorize]
     [RequireActiveOrg]
+    [RequireFinance]
     public class RevenuesController : BaseController
     {
         private readonly IRevenuesService _revenuesService;
@@ -212,7 +213,7 @@ namespace VontaGenta.Controllers
 
             vm.MapTo(updatedRevenue);
 
-            // Since updated Revenue comes from a view model it doesn't have all the required fields.
+            // Validation needs a user, but the update never changes the stored revenue's creator.
             updatedRevenue.AppUserID = CurrentUser.Id;
 
             var dto = await _revenuesService.UpdateRevenue(ActiveOrg.ID, updatedRevenue, CurrentUser.Id, ct);

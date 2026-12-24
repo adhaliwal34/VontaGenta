@@ -8,6 +8,7 @@ namespace VontaGenta.Services
     public class RevenuesService : IRevenuesService
     {
         private const string ParentNotFoundMessage = "Error: Project or currency not found";
+        private const string NotAllowedMessage = "Error: Action not allowed";
 
         private readonly IAppTimeZonesService _appTimeZonesService;
         private readonly IUnitOfWork _unitOfWork;
@@ -40,8 +41,15 @@ namespace VontaGenta.Services
             {
                 await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
-                // The user's own revenues on the date.
-                dto.List = await _unitOfWork.Revenues.GetRevenuesForOrgAndUser(activeOrgId, userId, dto.AppDate.Value, ct);
+                if (!await HasFinanceAccess(activeOrgId, userId, ct))
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = NotAllowedMessage;
+                    return dto;
+                }
+
+                // Everyone's revenues in the org on the date.
+                dto.List = await _unitOfWork.Revenues.GetRevenuesForOrg(activeOrgId, dto.AppDate.Value, ct);
                 await _unitOfWork.CommitAsync(ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -73,12 +81,18 @@ namespace VontaGenta.Services
             {
                 await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
+                if (!await HasFinanceAccess(activeOrgId, userId, ct))
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = NotAllowedMessage;
+                    return dto;
+                }
+
                 // RLS hides revenues outside the active org, so they come back as not found.
                 var revenue = await _unitOfWork.Revenues.GetRevenueAndRelatedFields(id.Value, ct);
                 await _unitOfWork.CommitAsync(ct);
 
-                // Only the revenue creator can see it.
-                if (revenue == null || revenue.AppUserID != userId)
+                if (revenue == null)
                 {
                     dto.AppError = "Error: Not found";
                     return dto;
@@ -140,6 +154,13 @@ namespace VontaGenta.Services
             {
                 await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
+                if (!await HasFinanceAccess(activeOrgId, userId, ct))
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = NotAllowedMessage;
+                    return dto;
+                }
+
                 // 0 if the project isn't in the active org.
                 var savedId = await _unitOfWork.Revenues.SaveRevenue(revenue, ct);
 
@@ -194,18 +215,24 @@ namespace VontaGenta.Services
             {
                 await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
+                if (!await HasFinanceAccess(activeOrgId, userId, ct))
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = NotAllowedMessage;
+                    return dto;
+                }
+
                 // RLS hides revenues outside the active org, so they come back as not found.
                 var storedRevenue = await _unitOfWork.Revenues.GetRevenue(updatedRevenue.ID, ct);
 
-                // Only the revenue creator can see or update it.
-                if (storedRevenue == null || storedRevenue.AppUserID != userId)
+                if (storedRevenue == null)
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Error: Not found";
                     return dto;
                 }
 
-                // The update never changes the user or org.
+                // The update never changes the creator or org.
                 var affectedRows = await _unitOfWork.Revenues.UpdateRevenue(updatedRevenue, ct);
 
                 if (affectedRows > 0)
@@ -256,11 +283,17 @@ namespace VontaGenta.Services
             {
                 await _unitOfWork.BeginTransactionAsync(activeOrgId, IsolationLevel.ReadCommitted, ct);
 
+                if (!await HasFinanceAccess(activeOrgId, userId, ct))
+                {
+                    await _unitOfWork.RollbackAsync(CancellationToken.None);
+                    dto.AppError = NotAllowedMessage;
+                    return dto;
+                }
+
                 // RLS hides revenues outside the active org, so they come back as not found.
                 var revenue = await _unitOfWork.Revenues.GetRevenue(id.Value, ct);
 
-                // Only the revenue creator can see or delete it.
-                if (revenue == null || revenue.AppUserID != userId)
+                if (revenue == null)
                 {
                     await _unitOfWork.RollbackAsync(CancellationToken.None);
                     dto.AppError = "Error: Not found";
@@ -294,5 +327,10 @@ namespace VontaGenta.Services
 
             return dto;
         }
+
+        // Only finance members and the org's admin can use revenues, whoever created them. [RequireFinance]
+        // refuses everyone else first. Checking again here, in the transaction, is what enforces it.
+        private Task<bool> HasFinanceAccess(int activeOrgId, string userId, CancellationToken ct) =>
+            _unitOfWork.UserOrgRoles.HasRoleOrIsAdmin(userId, activeOrgId, OrgRoles.Finance, ct);
     }
 }

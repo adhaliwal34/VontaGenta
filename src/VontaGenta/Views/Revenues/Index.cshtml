@@ -34,6 +34,9 @@
             <th>
                 @Html.DisplayNameFor(model => model.Revenue.ProjectName)
             </th>
+            <th>
+                @Html.DisplayNameFor(model => model.Revenue.CreatorName)
+            </th>
             <th></th>
         </tr>
     </thead>
@@ -52,6 +55,9 @@
                 </td>
                 <td>
                     @Html.DisplayFor(modelItem => item.ProjectName)
+                </td>
+                <td>
+                    @Html.DisplayFor(modelItem => item.CreatorName)
                 </td>
                 <td>
                     <a asp-action="Edit" asp-route-id="@item.ID" asp-route-FilterByDate="@Model.FilterByDate?.ToString("yyyy-MM-dd")">Edit</a> |
