@@ -19,21 +19,5 @@ namespace VontaGenta.Services
 
             return dto;
         }
-
-        public async Task<GetCurrencyDTO> GetCurrency(int id, CancellationToken ct)
-        {
-            var dto = new GetCurrencyDTO();
-
-            dto.Currency = await _unitOfWork.Currencies.GetCurrency(id, ct);
-
-            if (dto.Currency == null)
-            {
-                dto.AppError = "Error: Not found";
-                return dto;
-            }
-
-            return dto;
-        }
-
     }
 }

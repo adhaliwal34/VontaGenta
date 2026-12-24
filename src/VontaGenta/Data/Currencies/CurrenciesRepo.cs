@@ -34,31 +34,5 @@ namespace VontaGenta.Data
                 return new List<Currency>();
             }
         }
-
-        public async Task<Currency?> GetCurrency(int currencyId, CancellationToken ct)
-        {
-            try
-            {
-                var parameters = new { Id = currencyId };
-                var sql = @"SELECT
-                            *
-                            FROM currencies
-                            WHERE currencies.id = @Id;";
-
-                var command = new CommandDefinition(
-                    sql,
-                    parameters,
-                    cancellationToken: ct
-                );
-
-                return await Connection.QueryFirstOrDefaultAsync<Currency>(command);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError("Error: {Exception}", ex);
-                return null;
-            }
-        }
-
     }
 }
