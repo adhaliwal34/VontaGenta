@@ -1,8 +1,6 @@
 -- Postgres schema for vonta_genta_db
 -- See README.md for instructions
 
-BEGIN;
-
 CREATE TABLE appactions (
   id int NOT NULL,
   name varchar(255) NOT NULL,
@@ -402,5 +400,3 @@ CREATE TABLE userorgroles (
 );
 
 CREATE INDEX ix_userorgroles_orgid ON userorgroles (orgid);
-
-COMMIT;

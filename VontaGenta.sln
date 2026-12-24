@@ -9,6 +9,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VontaGenta.Tests", "tests\V
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VontaGenta.DbTests", "tests\VontaGenta.DbTests\VontaGenta.DbTests.csproj", "{0E90AE69-69C1-4EA2-9650-D890D62624B1}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VontaGenta.Migrations", "src\VontaGenta.Migrations\VontaGenta.Migrations.csproj", "{8BF236F6-65FC-4923-A770-8B24077E0B5D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -27,6 +29,10 @@ Global
 		{0E90AE69-69C1-4EA2-9650-D890D62624B1}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{0E90AE69-69C1-4EA2-9650-D890D62624B1}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{0E90AE69-69C1-4EA2-9650-D890D62624B1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8BF236F6-65FC-4923-A770-8B24077E0B5D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8BF236F6-65FC-4923-A770-8B24077E0B5D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8BF236F6-65FC-4923-A770-8B24077E0B5D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8BF236F6-65FC-4923-A770-8B24077E0B5D}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

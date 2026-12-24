@@ -61,8 +61,7 @@ if [[ "$(psql -tAc "SELECT to_regclass('public.clients') IS NOT NULL")" == "t" ]
   echo "==> Schema already present, skipping schema and seed"
 else
   echo "==> Loading schema and seed data"
-  # Each file wraps itself in BEGIN/COMMIT.
-  psql -v ON_ERROR_STOP=1 -q \
+  psql -v ON_ERROR_STOP=1 -q --single-transaction \
     -f "$sql_dir/migrations/0001_initial_schema.sql" \
     -f "$sql_dir/migrations/0002_seed_data.sql"
 fi

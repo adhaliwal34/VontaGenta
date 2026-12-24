@@ -1,5 +1,3 @@
-BEGIN;
-
 SET client_encoding = 'UTF8';
 
 INSERT INTO appactions (id, name) VALUES
@@ -39,5 +37,3 @@ INSERT INTO apptimezones (zoneid, friendlyname) VALUES
 ('Europe/Dublin','Ireland'),
 ('Asia/Singapore','Singapore'),
 ('Asia/Kuala_Lumpur','Malaysia');
-
-COMMIT;
