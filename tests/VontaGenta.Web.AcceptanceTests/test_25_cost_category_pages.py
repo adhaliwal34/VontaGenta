@@ -61,7 +61,9 @@ def rls_categories(test_db, seeded_data):
 def user_is_not_org_admin(test_db, seeded_data):
     """Makes the admin user a member and the admin of the normal user's active org, for one test."""
     with admin_connect(test_db.name) as conn, conn.transaction():
-        conn.execute("INSERT INTO userorgs (appuserid, orgid) VALUES (%s, %s)", (seeded_data.admin_id, seeded_data.org_id))
+        # The membership is still there if the clean-up after an earlier test failed
+        conn.execute("INSERT INTO userorgs (appuserid, orgid) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                     (seeded_data.admin_id, seeded_data.org_id))
         conn.execute("UPDATE orgs SET adminuserid = %s WHERE id = %s", (seeded_data.admin_id, seeded_data.org_id))
 
     yield
