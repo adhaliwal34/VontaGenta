@@ -446,6 +446,57 @@ namespace VontaGenta.Controllers
             return View(nameof(ChangeAdmin), vm);
         }
 
+        // GET: Orgs/FinanceMembers/5
+        public async Task<IActionResult> FinanceMembers(int? id, CancellationToken ct)
+        {
+            if (id == null)
+            {
+                return NotFound();
+            }
+
+            var dto = await _orgsService.GetFinanceMembers(id.Value, CurrentUser.Id, ct);
+
+            if (!dto.IsSuccess)
+            {
+                SetError(dto.AppError);
+                return RedirectToAction(nameof(Index));
+            }
+
+            return View(dto.ToViewModel());
+        }
+
+        // POST: Orgs/AddFinanceMember/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> AddFinanceMember(int id, string memberUserId, CancellationToken ct) =>
+            SetFinanceRole(id, memberUserId, hasRole: true, ct);
+
+        // POST: Orgs/RemoveFinanceMember/5
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public Task<IActionResult> RemoveFinanceMember(int id, string memberUserId, CancellationToken ct) =>
+            SetFinanceRole(id, memberUserId, hasRole: false, ct);
+
+        private async Task<IActionResult> SetFinanceRole(int id, string memberUserId, bool hasRole, CancellationToken ct)
+        {
+            if (string.IsNullOrEmpty(memberUserId))
+            {
+                return NotFound();
+            }
+
+            var dto = await _orgsService.SetFinanceRole(id, memberUserId, hasRole, CurrentUser.Id, ct);
+
+            if (!dto.IsSuccess)
+            {
+                SetError(dto.AppError);
+                return RedirectToAction(nameof(Index));
+            }
+
+            SetStatus(dto.Status);
+
+            return RedirectToAction(nameof(FinanceMembers), new { id });
+        }
+
         // GET: Orgs/Leave/5
         public async Task<IActionResult> Leave(int? id, CancellationToken ct)
         {

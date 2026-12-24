@@ -12,6 +12,7 @@ namespace VontaGenta.Tests
         private const int OrgId = 7;
         private const string UserId = "user-1";
         private const string NewAdminId = "user-2";
+        private const string MemberId = "user-3";
 
         private readonly Mock<IUnitOfWork> _unitOfWork = new();
         private readonly Mock<ILogger<OrgsService>> _logger = new();
@@ -199,6 +200,103 @@ namespace VontaGenta.Tests
             var dto = await _service.ChangeAdmin(OrgId, NewAdminId, UserId, CancellationToken.None);
 
             Assert.Equal("Error changing the admin", dto.AppError);
+            VerifyLogged(LogLevel.Error, _exception);
+            VerifyRolledBack();
+        }
+
+        [Fact]
+        public async Task GetFinanceMembersReturnsTheMembersAndWhoHasTheRole()
+        {
+            List<UserOrg> members = [new() { AppUserID = UserId }, new() { AppUserID = MemberId }];
+            _unitOfWork.Setup(u => u.UserOrgs.GetUsersInOrg(OrgId, It.IsAny<CancellationToken>())).ReturnsAsync(members);
+            _unitOfWork.Setup(u => u.UserOrgRoles.GetUserIdsWithRole(OrgId, "finance", It.IsAny<CancellationToken>(), null)).ReturnsAsync([MemberId]);
+
+            var dto = await _service.GetFinanceMembers(OrgId, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Same(_org, dto.Org);
+            Assert.Equal(members, dto.Members);
+            Assert.Equal([MemberId], dto.FinanceUserIds);
+        }
+
+        [Fact]
+        public async Task GetFinanceMembersReportsADatabaseError()
+        {
+            _unitOfWork.Setup(u => u.UserOrgs.GetUsersInOrg(OrgId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
+
+            var dto = await _service.GetFinanceMembers(OrgId, UserId, CancellationToken.None);
+
+            Assert.Equal("Error getting the finance members.", dto.AppError);
+            VerifyLogged(LogLevel.Error, _exception);
+        }
+
+        [Fact]
+        public async Task OnlyTheAdminCanSeeOrChangeTheFinanceMembers()
+        {
+            _org.AdminUserID = "admin-1";
+
+            var getDto = await _service.GetFinanceMembers(OrgId, UserId, CancellationToken.None);
+            var addDto = await _service.SetFinanceRole(OrgId, UserId, true, UserId, CancellationToken.None);
+            var removeDto = await _service.SetFinanceRole(OrgId, MemberId, false, UserId, CancellationToken.None);
+
+            Assert.All([getDto.AppError, addDto.AppError, removeDto.AppError],
+                error => Assert.Equal("Error: Action not allowed", error));
+            Assert.Empty(getDto.Members);
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task FinanceMembersAreNotFoundForAnOrgTheUserIsNotIn()
+        {
+            _unitOfWork.Setup(u => u.Orgs.GetOrg(OrgId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync((Org?)null);
+
+            var getDto = await _service.GetFinanceMembers(OrgId, UserId, CancellationToken.None);
+            var setDto = await _service.SetFinanceRole(OrgId, MemberId, true, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", getDto.AppError);
+            Assert.Equal("Error: Not found", setDto.AppError);
+        }
+
+        [Theory]
+        [InlineData(true, 1, "Finance member added")]
+        [InlineData(true, 0, "Finance member added")]
+        [InlineData(false, 1, "Finance member removed")]
+        [InlineData(false, 0, "Finance member removed")]
+        public async Task SetFinanceRoleSucceedsEvenIfNothingNeededToChange(bool hasRole, int affectedRows, string status)
+        {
+            _unitOfWork.Setup(u => u.UserOrgRoles.AddRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>(), null)).ReturnsAsync(affectedRows);
+            _unitOfWork.Setup(u => u.UserOrgRoles.RemoveRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>(), null)).ReturnsAsync(affectedRows);
+
+            var dto = await _service.SetFinanceRole(OrgId, MemberId, hasRole, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal(status, dto.Status);
+            _unitOfWork.Verify(u => u.UserOrgRoles.AddRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>(), null), Times.Exactly(hasRole ? 1 : 0));
+            _unitOfWork.Verify(u => u.UserOrgRoles.RemoveRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>(), null), Times.Exactly(hasRole ? 0 : 1));
+            _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task SetFinanceRoleExplainsWhenTheUserIsNotAMember()
+        {
+            var exception = new PostgresException("Database error", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation);
+            _unitOfWork.Setup(u => u.UserOrgRoles.AddRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>(), null)).ThrowsAsync(exception);
+
+            var dto = await _service.SetFinanceRole(OrgId, MemberId, true, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Only members of the org can have the finance role.", dto.AppError);
+            VerifyLogged(LogLevel.Warning, exception);
+            VerifyRolledBack();
+        }
+
+        [Fact]
+        public async Task SetFinanceRoleRollsBackWhenTheRepoThrows()
+        {
+            _unitOfWork.Setup(u => u.UserOrgRoles.RemoveRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+
+            var dto = await _service.SetFinanceRole(OrgId, MemberId, false, UserId, CancellationToken.None);
+
+            Assert.Equal("Error changing the finance members", dto.AppError);
             VerifyLogged(LogLevel.Error, _exception);
             VerifyRolledBack();
         }

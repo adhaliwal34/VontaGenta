@@ -30,6 +30,16 @@ namespace VontaGenta.Services
 
     public class ChangeOrgAdminDTO : RequestStatus { }
 
+    public class GetFinanceMembersDTO : RequestStatus
+    {
+        public Org Org { get; set; }
+        /// <summary>All the org's members, with or without the finance role.</summary>
+        public List<UserOrg> Members { get; set; } = [];
+        public HashSet<string> FinanceUserIds { get; set; } = [];
+    }
+
+    public class SetFinanceRoleDTO : RequestStatus { }
+
     public class DeleteOrgDTO : RequestStatus { }
 
 }
