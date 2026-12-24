@@ -14,18 +14,25 @@ ASP.NET Core MVC app on .NET 10 (SDK pinned in [global.json](global.json)) with 
 - Browser acceptance tests (Python, pytest and Selenium, in [tests/VontaGenta.Web.AcceptanceTests](tests/VontaGenta.Web.AcceptanceTests)): `python run_tests.py` from that folder with its `.venv` active. They need the `PGHOST`/`PGPORT`/`PGUSER`/`PGPASSWORD` env vars for a superuser, and they create and drop a throwaway database and build and run their own copy of the app. `dotnet test` doesn't run them. See the folder's README.
 
 - Format check: `dotnet format --verify-no-changes VontaGenta.sln` (run `dotnet format VontaGenta.sln` to fix). Keep it passing.
-- CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) runs the build, format check, all the tests and Terraform validation on every pull request and on `main`. Build warnings fail it. It uses no secrets, and its actions are pinned to commit SHAs. Keep both that way.
+- CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) runs the build, format check, all the tests and Terraform validation on every pull request and on `main`. Build warnings fail it, and so does changing an existing migration. It uses no secrets, and its actions are pinned to commit SHAs. Keep both that way.
 
 Linting uses the Roslyn analyzers, configured by `AnalysisLevel` and `EnforceCodeStyleInBuild` in [VontaGenta.csproj](src/VontaGenta/VontaGenta.csproj) and by [.editorconfig](.editorconfig). Analyzer findings show up as warnings in `dotnet build`, so check it for new ones. `Migrations` and `Areas/Identity` are marked as generated code and skipped. CA1848 (LoggerMessage delegates) is turned off on purpose. Line endings are LF (`.gitattributes` and `.editorconfig`), apart from `.sln`, `.bat` and `.cmd`, which are CRLF.
 
 Use current C# features (the SDK in `global.json` sets the language version), for example the `field` keyword, collection expressions and primary constructors, unless they make the code harder to read.
 
-The database schema is kept in [DatabaseSetup/migrations/0001_initial_schema.sql](DatabaseSetup/migrations/0001_initial_schema.sql).
-The database seed data is kept in [DatabaseSetup/migrations/0002_seed_data.sql](DatabaseSetup/migrations/0002_seed_data.sql).
+### Database migrations
+
+The schema and seed data are the numbered scripts in [DatabaseSetup/migrations](DatabaseSetup/migrations). `dotnet run --project src/VontaGenta.Migrations` applies the ones a database hasn't had, using DbUp. It connects with `VONTA_MIGRATIONS_CONNECTION_STRING`, as the role that owns the tables. Development, the tests, CI and Azure all build the database this way.
+
+- Change the schema by adding the next script, named like `0003_add_client_notes.sql`. Never edit, rename or delete one that's on `main`, because databases that have run it won't get the change. CI fails if you do. To fix a mistake, add another script.
+- Don't put `BEGIN` or `COMMIT` in a script. Each one runs in its own transaction.
+- Migrations run before the new version of the app is deployed, so each must also work with the version that's already running. For example, to rename a column, add the new one first and drop the old one in a later release.
+- Row level security doesn't apply to the owner, so a script that changes data affects the rows of every org.
+- The app role gets access to new tables in `public` automatically, through default privileges. The record of the scripts that have run is in the `migrations` schema, which the app role can't use. Never give the app the owner's login.
 
 ## Architecture
 
-The web app is in `src/VontaGenta` the xUnit tests in `tests/VontaGenta.Tests` and the browser tests in `tests/VontaGenta.Web.AcceptanceTests`. Paths below are relative to `src/VontaGenta`.
+The web app is in `src/VontaGenta`, the migration runner in `src/VontaGenta.Migrations`, the xUnit tests in `tests/VontaGenta.Tests` and the browser tests in `tests/VontaGenta.Web.AcceptanceTests`. Paths below are relative to `src/VontaGenta`.
 
 Layering: `Controllers` → `Services` → `Data` (repos) → PostgreSQL. Each feature (Clients, Projects, CostEntries, Revenues, Timesheets, Orgs, ...) has a file set in each layer, plus `Models/<Feature>` (view models), `Mapping/<Feature>Mappings.cs` (manual extension-method mapping, no AutoMapper) and `DependencyInjection/<Feature>ServicesExtensions.cs`. A new feature must be registered with an `Add<Feature>Services()` call in [Program.cs](src/VontaGenta/Program.cs).
 
