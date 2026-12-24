@@ -17,7 +17,9 @@ namespace VontaGenta.DbTests
     /// tables and isn't a superuser, so row level security applies to it as it
     /// does to the app in production. Everything is dropped at the end of the run.
     ///
-    /// If PGUSER isn't set, nothing is created and the tests are skipped.
+    /// If PGUSER isn't set, nothing is created and the tests are skipped, except in
+    /// CI, where they fail. Otherwise a mistake in the workflow could turn the row
+    /// level security checks off without anyone noticing.
     /// </summary>
     public sealed class DatabaseFixture : IAsyncLifetime
     {
@@ -40,7 +42,12 @@ namespace VontaGenta.DbTests
 
             var user = Environment.GetEnvironmentVariable("PGUSER");
             if (string.IsNullOrEmpty(user))
+            {
+                // GitHub Actions and most other CI services set CI to true
+                if (string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("PGUSER isn't set. The database tests must not be skipped in CI.");
                 return;
+            }
 
             var builder = new NpgsqlConnectionStringBuilder
             {
