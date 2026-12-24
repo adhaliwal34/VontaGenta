@@ -175,6 +175,9 @@ def app_environment(db, url=None):
     # with dotnet run, while the process runs in app_working_dir()
     env["ASPNETCORE_CONTENTROOT"] = str(project_dir())
     env["ConnectionStrings__ApplicationDbContext"] = db.app_connection_string()
+    # Turn the Register page on, whatever your own settings say. It needs a site key to load, so use a dummy.
+    env["RegistrationEnabled"] = "true"
+    env["Hcaptcha__SiteKey"] = "test-site-key"
     if url:
         # A Kestrel endpoint in appsettings takes priority over --urls, so set
         # the address of the endpoint named Https instead. If appsettings defines it, it

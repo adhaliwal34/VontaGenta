@@ -140,13 +140,10 @@ namespace VontaGenta.Areas.Identity.Pages.Account
 
             Input = new InputModel();
 
-            var timeZones = await _appTimeZonesRepo.GetTimeZones(ct);
-            Input.TimeZonesSelectList = new SelectList(timeZones, "ID", "FriendlyName");
-
-            return Page();
+            return await PageWithTimeZones(ct);
         }
 
-        public async Task<IActionResult> OnPostAsync(string returnUrl = null)
+        public async Task<IActionResult> OnPostAsync(CancellationToken ct, string returnUrl = null)
         {
             if (!_config["RegistrationEnabled"].ToLower().Equals("true"))
             {
@@ -172,7 +169,7 @@ namespace VontaGenta.Areas.Identity.Pages.Account
                 if (!serviceResponse.IsSuccess)
                 {
                     HcaptchaError = "Error validating hCaptcha, please try again.";
-                    return Page();
+                    return await PageWithTimeZones(ct);
                 }
                 
                 var result = await _userManager.CreateAsync(user, Input.Password);
@@ -216,6 +213,15 @@ namespace VontaGenta.Areas.Identity.Pages.Account
             }
 
             // If we got this far, something failed, redisplay form
+            return await PageWithTimeZones(ct);
+        }
+
+        // The time zone list isn't posted back with the form, so load it every time the page is shown.
+        private async Task<PageResult> PageWithTimeZones(CancellationToken ct)
+        {
+            var timeZones = await _appTimeZonesRepo.GetTimeZones(ct);
+            Input.TimeZonesSelectList = new SelectList(timeZones, "ID", "FriendlyName");
+
             return Page();
         }
 
