@@ -17,6 +17,11 @@ from app_under_test import (TESTS_DIR, ServerUnavailable, build_app, check_serve
 from db_data_management import (disable_active_orgs, generate_credentials, insert_test_data,
                                 restore_active_orgs)
 
+# Headless browsers get a fixed desktop size instead of being maximised. In a
+# narrow window the navigation links would be hidden in a menu.
+HEADLESS_WIDTH = 1920
+HEADLESS_HEIGHT = 1080
+
 
 def pytest_addoption(parser):
     parser.addoption(
@@ -24,6 +29,11 @@ def pytest_addoption(parser):
         action="store",
         default="firefox",
         help="Browser choice: chrome, firefox, or edge"
+    )
+    parser.addoption(
+        "--headed",
+        action="store_true",
+        help="Show the browser windows. They are hidden by default, so they don't take the focus."
     )
 
 def pytest_html_report_title(report):
@@ -94,25 +104,38 @@ def no_active_orgs(test_db, seeded_data):
     print("\n[DB TEAR DOWN] Restoring active orgs...")
     restore_active_orgs(test_db, previously_active)
 
-def start_browser(browser_name):
+def add_chromium_window_arguments(options, headed):
+    if headed:
+        options.add_argument("--start-maximized")
+    else:
+        options.add_argument("--headless=new")
+        options.add_argument(f"--window-size={HEADLESS_WIDTH},{HEADLESS_HEIGHT}")
+
+
+def start_browser(browser_name, headed):
     # The app's certificate doesn't match 127.0.0.1, so accept it
     if browser_name == "chrome":
         options = webdriver.ChromeOptions()
-        options.add_argument("--start-maximized")
+        add_chromium_window_arguments(options, headed)
         options.add_argument("--allow-running-insecure-content")
         options.accept_insecure_certs = True
         return webdriver.Chrome(service=ChromeService(ChromeDriverManager().install()), options=options)
 
     if browser_name == "firefox":
         options = webdriver.FirefoxOptions()
+        if not headed:
+            options.add_argument("-headless")
+            options.add_argument(f"--width={HEADLESS_WIDTH}")
+            options.add_argument(f"--height={HEADLESS_HEIGHT}")
         options.accept_insecure_certs = True
         driver = webdriver.Firefox(service=FirefoxService(GeckoDriverManager().install()), options=options)
-        driver.maximize_window()
+        if headed:
+            driver.maximize_window()
         return driver
 
     if browser_name == "edge":
         options = webdriver.EdgeOptions()
-        options.add_argument("--start-maximized")
+        add_chromium_window_arguments(options, headed)
         options.accept_insecure_certs = True
         return webdriver.Edge(service=EdgeService(EdgeChromiumDriverManager().install()), options=options)
 
@@ -121,7 +144,7 @@ def start_browser(browser_name):
 
 def logged_in_driver(request, app_url, credentials):
     """Opens a browser, logs in, yields the driver, then logs out and closes it."""
-    driver = start_browser(request.config.getoption("--browser").lower())
+    driver = start_browser(request.config.getoption("--browser").lower(), request.config.getoption("--headed"))
 
     driver.get(f"{app_url}/Identity/Account/Login")
 

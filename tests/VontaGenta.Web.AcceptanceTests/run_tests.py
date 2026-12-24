@@ -20,6 +20,12 @@ def main():
     )
 
     parser.add_argument(
+        "--headed",
+        action="store_true",
+        help="Show the browser windows. They are hidden by default, so they don't take the focus."
+    )
+
+    parser.add_argument(
         "-m",
         type=str,
         default="",
@@ -43,6 +49,9 @@ def main():
         "--self-contained-html",
         "--browser", browser,
     ]
+
+    if args.headed:
+        pytest_args.append("--headed")
 
     if marker_expr:
         pytest_args += ["-m", marker_expr]

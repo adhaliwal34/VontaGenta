@@ -94,9 +94,12 @@ The markers are registered in [pytest.toml](pytest.toml), which also turns on `-
 ```sh
 python run_tests.py                                  # every test, Firefox
 python run_tests.py --browser chrome                 # chrome | firefox | edge
+python run_tests.py --headed                         # show the browser windows
 python run_tests.py -m "not activeOrgTest"           # any pytest marker expression
 python run_tests.py -m activeOrgRedirectOnPostTest   # POST redirect checks only
 ```
+
+The browsers run headless, so no windows open or take the focus. Use `--headed` to watch or debug a test.
 
 The script runs pytest quietly. It writes a self-contained HTML report to `reports/report_<timestamp>_<browser>.html` and exits with pytest's exit code. It can be run from any folder.
 
@@ -104,7 +107,7 @@ The script runs pytest quietly. It writes a self-contained HTML report to `repor
 
 ```sh
 python -m pytest --browser firefox --html reports/report.html --self-contained-html
-python -m pytest test_10_revenue_pages.py
+python -m pytest test_10_revenue_pages.py --headed
 python -m pytest -k test_client_edit_page_loads_correctly_for_logged_in_user
 ```
 
