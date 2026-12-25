@@ -244,6 +244,145 @@ namespace VontaGenta.Tests
         }
 
         [Fact]
+        public async Task SaveTimesheetSetsTheCreatorAndOrg()
+        {
+            _timesheet.AppUserID = "user-2";
+            _timesheet.OrgID = 8;
+            _timesheets.Setup(r => r.SaveTimesheet(_timesheet, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.SaveTimesheet(OrgId, _timesheet, UserId, TimeZoneId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal("Item saved", dto.Status);
+            Assert.Equal(UserId, _timesheet.AppUserID);
+            Assert.Equal(OrgId, _timesheet.OrgID);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task GetTimesheetReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _timesheets.Setup(r => r.GetTimesheetAndRelatedFields(TimesheetId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Timesheet?)null);
+
+            var dto = await _service.GetTimesheetAndRelatedFieldsById(OrgId, TimesheetId, TimeZoneId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+        }
+
+        [Fact]
+        public async Task UpdateTimesheetReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _timesheets.Setup(r => r.GetTimesheet(TimesheetId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Timesheet?)null);
+
+            var dto = await _service.UpdateTimesheet(OrgId, _timesheet, UserId, TimeZoneId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+            VerifyRolledBack();
+        }
+
+        [Fact]
+        public async Task DeleteTimesheetReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _timesheets.Setup(r => r.GetTimesheet(TimesheetId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Timesheet?)null);
+
+            var dto = await _service.DeleteTimesheet(OrgId, TimesheetId, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+            VerifyRolledBack();
+        }
+
+        [Fact]
+        public async Task UpdateTimesheetCommitsAndReportsTheStatus()
+        {
+            _timesheets.Setup(r => r.UpdateTimesheet(_timesheet, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.UpdateTimesheet(OrgId, _timesheet, UserId, TimeZoneId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal("Item updated", dto.Status);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task DeleteTimesheetCommitsAndReportsTheStatus()
+        {
+            _timesheets.Setup(r => r.DeleteTimesheet(TimesheetId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.DeleteTimesheet(OrgId, TimesheetId, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal("Item deleted", dto.Status);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task SaveTimesheetReportsValidationErrorsWithoutSaving()
+        {
+            _timesheet.ProjectID = 0;
+
+            var dto = await _service.SaveTimesheet(OrgId, _timesheet, UserId, TimeZoneId, CancellationToken.None);
+
+            Assert.Equal("Error on save", dto.AppError);
+            Assert.Equal("ProjectID", Assert.Single(dto.AppErrorList).Key);
+            VerifyNoTransaction();
+        }
+
+        [Fact]
+        public async Task UpdateTimesheetReportsValidationErrorsWithoutSaving()
+        {
+            _timesheet.ProjectID = 0;
+
+            var dto = await _service.UpdateTimesheet(OrgId, _timesheet, UserId, TimeZoneId, CancellationToken.None);
+
+            Assert.Equal("Error on update", dto.AppError);
+            Assert.Equal("ProjectID", Assert.Single(dto.AppErrorList).Key);
+            VerifyNoTransaction();
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData(0)]
+        [InlineData(-1)]
+        public async Task AnInvalidIdIsNotFound(int? id)
+        {
+            var getDto = await _service.GetTimesheetAndRelatedFieldsById(OrgId, id, TimeZoneId, CancellationToken.None);
+            var deleteDto = await _service.DeleteTimesheet(OrgId, id, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", getDto.AppError);
+            Assert.Equal("Error: Not found", deleteDto.AppError);
+            VerifyNoTransaction();
+        }
+
+        [Fact]
+        public async Task GetTimesheetsAddsUpTheTimePerProject()
+        {
+            var website = new Project { ID = 5, Name = "Website" };
+            var app = new Project { ID = 6, Name = "App" };
+            var start = _date.AddHours(9);
+            _timesheets.Setup(r => r.GetTimesheetsForOrgAndUser(OrgId, UserId, _date, _date.AddDays(1).AddSeconds(-1), It.IsAny<CancellationToken>(), null)).ReturnsAsync(
+            [
+                new() { ID = 1, Project = website, DateTimeStart = start, DateTimeEnd = start.AddMinutes(90) },
+                new() { ID = 2, Project = website, DateTimeStart = start, DateTimeEnd = start.AddMinutes(45) },
+                new() { ID = 3, Project = app, DateTimeStart = start, DateTimeEnd = start.AddMinutes(5) },
+                // Still open, so it has no duration
+                new() { ID = 4, Project = app, DateTimeStart = start },
+            ]);
+
+            var dto = await _service.GetTimesheets(OrgId, _date, TimeZoneId, UserId, CancellationToken.None);
+
+            Assert.Equal(
+                new Dictionary<string, TimeSpan> { ["5:Website"] = new(2, 15, 0), ["6:App"] = new(0, 5, 0) },
+                dto.TotalTimePerProject);
+            Assert.Equal(
+                new Dictionary<int, string> { [1] = "01:30", [2] = "00:45", [3] = "00:05" },
+                dto.TimesheetDuration);
+            VerifyCommitted();
+        }
+
+        [Fact]
         public async Task ACancelledRequestIsRolledBackAndRethrown()
         {
             _timesheets.Setup(r => r.DeleteTimesheet(TimesheetId, It.IsAny<CancellationToken>(), null))
@@ -276,5 +415,15 @@ namespace VontaGenta.Tests
             _unitOfWork.Verify(u => u.RollbackAsync(CancellationToken.None), Times.Once);
             _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
+
+        private void VerifyCommitted()
+        {
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(OrgId, It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Once);
+            _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+            _unitOfWork.Verify(u => u.RollbackAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        private void VerifyNoTransaction() =>
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<int>(), It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

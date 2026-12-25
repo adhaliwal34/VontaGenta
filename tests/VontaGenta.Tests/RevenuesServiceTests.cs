@@ -12,10 +12,12 @@ namespace VontaGenta.Tests
         private const int OrgId = 7;
         private const int RevenueId = 3;
         private const string UserId = "user-1";
+        private const string TimeZoneId = "Asia/Singapore";
         private const string ParentNotFoundMessage = "Error: Project or currency not found";
 
         private readonly Mock<IUnitOfWork> _unitOfWork = new();
         private readonly Mock<IRevenuesRepo> _revenues = new();
+        private readonly Mock<IAppTimeZonesService> _timeZones = new();
         private readonly Mock<ILogger<RevenuesService>> _logger = new();
         private readonly InvalidOperationException _exception = new("Database down");
         private readonly Revenue _revenue = new() { ID = RevenueId, AppUserID = UserId, OrgID = OrgId, ProjectID = 5, CurrencyID = 7, Description = "Revenue" };
@@ -25,7 +27,7 @@ namespace VontaGenta.Tests
         public RevenuesServiceTests()
         {
             _unitOfWork.Setup(u => u.Revenues).Returns(_revenues.Object);
-            _service = new RevenuesService(Mock.Of<IAppTimeZonesService>(), _unitOfWork.Object, _logger.Object);
+            _service = new RevenuesService(_timeZones.Object, _unitOfWork.Object, _logger.Object);
 
             _revenues.Setup(r => r.GetRevenue(RevenueId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_revenue);
             SetFinanceAccess(true);
@@ -205,6 +207,133 @@ namespace VontaGenta.Tests
         }
 
         [Fact]
+        public async Task GetRevenuesReturnsTheListForTheDate()
+        {
+            _revenues.Setup(r => r.GetRevenuesForOrg(OrgId, _date, It.IsAny<CancellationToken>(), null)).ReturnsAsync([_revenue]);
+
+            var dto = await _service.GetRevenues(OrgId, _date, TimeZoneId, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Same(_revenue, Assert.Single(dto.List));
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task GetRevenuesDefaultsToTheUsersToday()
+        {
+            SetUserNow();
+            _revenues.Setup(r => r.GetRevenuesForOrg(OrgId, new DateTime(2026, 12, 24), It.IsAny<CancellationToken>(), null)).ReturnsAsync([_revenue]);
+
+            var dto = await _service.GetRevenues(OrgId, null, TimeZoneId, UserId, CancellationToken.None);
+
+            Assert.Same(_revenue, Assert.Single(dto.List));
+            Assert.Equal(new DateTime(2026, 12, 24), dto.AppDate);
+        }
+
+        [Theory]
+        [InlineData(null, 24)]
+        [InlineData(20, 20)]
+        public void ANewRevenueIsForTheChosenDayOrTheUsersToday(int? chosenDay, int expectedDay)
+        {
+            SetUserNow();
+            DateTime? chosen = chosenDay == null ? null : new DateTime(2026, 12, chosenDay.Value);
+
+            var dto = _service.GetNewRevenue(UserId, TimeZoneId, chosen);
+
+            Assert.Equal(UserId, dto.Revenue.AppUserID);
+            Assert.Equal(new DateTime(2026, 12, expectedDay), dto.Revenue.EntryDate);
+        }
+
+        [Fact]
+        public async Task SaveRevenueSetsTheCreatorAndOrg()
+        {
+            _revenue.AppUserID = "user-2";
+            _revenue.OrgID = 8;
+            _revenues.Setup(r => r.SaveRevenue(_revenue, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.SaveRevenue(OrgId, _revenue, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal("Item saved", dto.Status);
+            Assert.Equal(UserId, _revenue.AppUserID);
+            Assert.Equal(OrgId, _revenue.OrgID);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task GetRevenueReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _revenues.Setup(r => r.GetRevenueAndRelatedFields(RevenueId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Revenue?)null);
+
+            var dto = await _service.GetRevenueAndRelatedFieldsById(OrgId, RevenueId, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+        }
+
+        [Fact]
+        public async Task UpdateRevenueReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _revenues.Setup(r => r.GetRevenue(RevenueId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Revenue?)null);
+
+            var dto = await _service.UpdateRevenue(OrgId, _revenue, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+            VerifyRolledBack();
+        }
+
+        [Fact]
+        public async Task DeleteRevenueReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _revenues.Setup(r => r.GetRevenue(RevenueId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Revenue?)null);
+
+            var dto = await _service.DeleteRevenue(OrgId, RevenueId, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+            VerifyRolledBack();
+        }
+
+        [Fact]
+        public async Task SaveRevenueReportsValidationErrorsWithoutSaving()
+        {
+            _revenue.ProjectID = 0;
+
+            var dto = await _service.SaveRevenue(OrgId, _revenue, UserId, CancellationToken.None);
+
+            Assert.Equal("Error on save", dto.AppError);
+            Assert.Equal("ProjectID", Assert.Single(dto.AppErrorList).Key);
+            VerifyNoTransaction();
+        }
+
+        [Fact]
+        public async Task UpdateRevenueReportsValidationErrorsWithoutSaving()
+        {
+            _revenue.ProjectID = 0;
+
+            var dto = await _service.UpdateRevenue(OrgId, _revenue, UserId, CancellationToken.None);
+
+            Assert.Equal("Error on update", dto.AppError);
+            Assert.Equal("ProjectID", Assert.Single(dto.AppErrorList).Key);
+            VerifyNoTransaction();
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData(0)]
+        [InlineData(-1)]
+        public async Task AnInvalidIdIsNotFound(int? id)
+        {
+            var getDto = await _service.GetRevenueAndRelatedFieldsById(OrgId, id, UserId, CancellationToken.None);
+            var deleteDto = await _service.DeleteRevenue(OrgId, id, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", getDto.AppError);
+            Assert.Equal("Error: Not found", deleteDto.AppError);
+            VerifyNoTransaction();
+        }
+
+        [Fact]
         public async Task ACancelledRequestIsRolledBackAndRethrown()
         {
             _revenues.Setup(r => r.DeleteRevenue(RevenueId, It.IsAny<CancellationToken>(), null))
@@ -216,6 +345,10 @@ namespace VontaGenta.Tests
             VerifyRolledBack();
             _logger.VerifyNoOtherCalls();
         }
+
+        private void SetUserNow() =>
+            _timeZones.Setup(t => t.ConvertFromUtcToTimeZone(TimeZoneId, It.IsAny<DateTime>()))
+                .Returns(new DateTime(2026, 12, 24, 7, 5, 9));
 
         private void SetFinanceAccess(bool hasAccess) =>
             _unitOfWork.Setup(u => u.UserOrgRoles.HasRoleOrIsAdmin(UserId, OrgId, "finance", It.IsAny<CancellationToken>(), null))
@@ -235,5 +368,15 @@ namespace VontaGenta.Tests
             _unitOfWork.Verify(u => u.RollbackAsync(CancellationToken.None), Times.Once);
             _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
+
+        private void VerifyCommitted()
+        {
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(OrgId, It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Once);
+            _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+            _unitOfWork.Verify(u => u.RollbackAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        private void VerifyNoTransaction() =>
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<int>(), It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }
