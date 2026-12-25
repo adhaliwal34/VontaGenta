@@ -1,0 +1,9 @@
+# After the first apply, copy to backend.tf (gitignored) and move the state into
+# the new storage account. The README has the commands.
+terraform {
+  backend "azurerm" {
+    container_name   = "bootstrap"
+    key              = "bootstrap.tfstate"
+    use_azuread_auth = true
+  }
+}

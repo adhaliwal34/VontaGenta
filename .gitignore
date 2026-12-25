@@ -52,6 +52,7 @@ appsettings.*
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+infra/pipeline/bootstrap/backend.tf
 crash.log
 
 # Azure deploy script output

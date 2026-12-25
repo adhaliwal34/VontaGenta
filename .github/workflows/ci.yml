@@ -171,3 +171,9 @@ jobs:
         run: |
           terraform -chdir=infra/terraform init -backend=false -lockfile=readonly
           terraform -chdir=infra/terraform validate
+          terraform -chdir=infra/pipeline/bootstrap init -backend=false -lockfile=readonly
+          terraform -chdir=infra/pipeline/bootstrap validate
+
+      # Uses a mock provider, so it doesn't sign in to Azure either
+      - name: Test the pipeline's access rules
+        run: terraform -chdir=infra/pipeline/bootstrap test
