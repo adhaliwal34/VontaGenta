@@ -15,6 +15,7 @@ ASP.NET Core MVC app on .NET 10 (SDK pinned in [global.json](global.json)) with 
 
 - Format check: `dotnet format --verify-no-changes VontaGenta.sln` (run `dotnet format VontaGenta.sln` to fix). Keep it passing.
 - CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) runs the build, format check, all the tests and Terraform validation on every pull request and on `main`. Build warnings fail it, and so does changing an existing migration. It uses no secrets, and its actions are pinned to commit SHAs. Keep both that way.
+- Deployment pipeline: [infra/pipeline](infra/pipeline/README.md), separate from the reviewer quick start in `infra/`. A person with the Owner role applies `infra/pipeline/bootstrap`, never a workflow. `terraform -chdir=infra/pipeline/bootstrap test` checks each identity's roles offline. A change to the role assignments must update the list in `tests/access.tftest.hcl`, and a new role assignment resource must be added to it.
 
 Linting uses the Roslyn analyzers, configured by `AnalysisLevel` and `EnforceCodeStyleInBuild` in [VontaGenta.csproj](src/VontaGenta/VontaGenta.csproj) and by [.editorconfig](.editorconfig). Analyzer findings show up as warnings in `dotnet build`, so check it for new ones. `Migrations` and `Areas/Identity` are marked as generated code and skipped. CA1848 (LoggerMessage delegates) is turned off on purpose. Line endings are LF (`.gitattributes` and `.editorconfig`), apart from `.sln`, `.bat` and `.cmd`, which are CRLF.
 

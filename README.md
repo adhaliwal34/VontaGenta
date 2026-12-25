@@ -166,6 +166,9 @@ Terraform for App Service, PostgreSQL Flexible Server and Key Vault, plus
 scripts to set up the database and deploy from your machine, are in
 [infra/](infra/README.md).
 
+A separate deployment pipeline, with GitHub Actions, test and production environments and no stored
+Azure credentials, is being built in [infra/pipeline/](infra/pipeline/README.md).
+
 ## Licence
 
 Licensed under the [Apache License, Version 2.0](LICENSE). Copyright 2026 Ajit Singh Dhaliwal.
