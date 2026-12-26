@@ -1,0 +1,16 @@
+# Only what the images are built from. Everything else is left out, so a file with
+# secrets can't be copied into an image by mistake.
+*
+!global.json
+!.editorconfig
+!src
+!DatabaseSetup
+DatabaseSetup/*
+!DatabaseSetup/migrations
+
+# Local builds, logs and settings. The settings files hold secrets.
+**/bin
+**/obj
+**/logs
+**/appsettings*.json
+**/*.user

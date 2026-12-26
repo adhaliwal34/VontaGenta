@@ -182,3 +182,50 @@ jobs:
 
       - name: Test the environments' security settings
         run: terraform -chdir=infra/pipeline/environment test
+
+  images:
+    name: Container images
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-images
+
+  # Only for code that's on main and has passed every other check. The images
+  # are public and tagged with the commit, and test and production run the same
+  # ones. A separate job from the one above, so that pull requests never get a
+  # token that can publish.
+  publish:
+    name: Publish the container images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [dotnet, browser, terraform]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-images
+
+      - name: Publish to GitHub's registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for image in web migrations; do
+            # The registry needs lowercase names
+            name="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vontagenta-$image:$GITHUB_SHA"
+            docker tag "vontagenta-$image" "$name"
+            docker push "$name"
+          done
+          docker logout ghcr.io

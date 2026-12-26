@@ -9,3 +9,11 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # The base images in the Dockerfile. An update to the SDK image needs the same
+  # version in global.json, or the build fails. They aren't grouped, so that
+  # doesn't hold up a security fix to the images the app runs on.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

@@ -1,0 +1,50 @@
+# Builds the web and migrations images and checks that they work together against
+# a real PostgreSQL server. The images stay on the runner. It publishes nothing.
+name: Build and check the images
+description: Builds vontagenta-web and vontagenta-migrations, then runs both against a throwaway database.
+
+runs:
+  using: composite
+  steps:
+    - name: Build the images
+      shell: bash
+      run: |
+        for image in web migrations; do
+          docker build --target "$image" --tag "vontagenta-$image" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+        done
+
+    # The other tests run the code from a normal build, so only this one shows
+    # that nothing is missing from the images. Both connect as the superuser to
+    # keep it short: the database tests cover the app's own role.
+    - name: Check the images
+      shell: bash
+      run: |
+        # The images have no Kerberos library, and Npgsql prints an error if it looks for it
+        connection="Host=database;Database=postgres;Username=postgres;Password=postgres;GSS Encryption Mode=Disable"
+        docker network create image-check
+        docker run --detach --name database --network image-check --env POSTGRES_PASSWORD=postgres postgres:18
+        # Over TCP, because the server that sets up the data folder first doesn't use it
+        timeout 60 bash -c "until docker exec database pg_isready --quiet --host localhost; do sleep 1; done"
+
+        docker run --rm --network image-check \
+          --env "VONTA_MIGRATIONS_CONNECTION_STRING=$connection" vontagenta-migrations
+
+        docker run --detach --name web --network image-check --publish 127.0.0.1:8080:8080 \
+          --env "ConnectionStrings__ApplicationDbContext=$connection" \
+          --env RegistrationEnabled=false \
+          --env Serilog__Using__0=Serilog.Sinks.Console \
+          --env Serilog__MinimumLevel=Warning \
+          --env Serilog__WriteTo__0__Name=Console vontagenta-web
+
+        for path in /health/ready /Identity/Account/Login; do
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 20 --retry-delay 1 --retry-all-errors "http://127.0.0.1:8080$path"
+          echo "$path works"
+        done
+
+    - name: Show the app's log
+      if: failure()
+      shell: bash
+      run: docker logs web || true
