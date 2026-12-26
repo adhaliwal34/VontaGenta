@@ -108,14 +108,6 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(RevenueFormViewModel vm, CancellationToken ct)
         {
-            var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
-
-            if (!string.IsNullOrEmpty(errors))
-            {
-                SetError(errors);
-                return RedirectToAction(nameof(Index), new { vm.FilterByDate });
-            }
-
             if (ModelState.IsValid)
             {
                 var revenue = new Revenue();
@@ -131,14 +123,14 @@ namespace VontaGenta.Controllers
                         ModelState.AddValidationErrors(dto.AppErrorList);
                     }
 
-                    return View(vm);
+                    return await ShowFormAgain(vm, ct);
                 }
 
                 SetStatus(dto.Status);
                 return RedirectToAction(nameof(Index), new { vm.FilterByDate });
             }
 
-            return View(vm);
+            return await ShowFormAgain(vm, ct);
         }
 
         // GET: Revenues/Details/5
@@ -195,18 +187,9 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(int id, RevenueFormViewModel vm, CancellationToken ct)
         {
-
-            var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
-
-            if (!string.IsNullOrEmpty(errors))
-            {
-                SetError(errors);
-                return RedirectToAction(nameof(Index), new { vm.FilterByDate });
-            }
-
             if (!ModelState.IsValid)
             {
-                return View(vm);
+                return await ShowFormAgain(vm, ct);
             }
 
             var updatedRevenue = new Revenue { ID = id };
@@ -223,7 +206,7 @@ namespace VontaGenta.Controllers
                 SetError(dto.AppError);
                 ModelState.AddValidationErrors(dto.AppErrorList);
 
-                return View(vm);
+                return await ShowFormAgain(vm, ct);
             }
 
             SetStatus(dto.Status);
@@ -266,6 +249,14 @@ namespace VontaGenta.Controllers
             SetStatus(dto.Status);
 
             return RedirectToAction(nameof(Index), new { filterByDate });
+        }
+
+        // Shows the form again with the user's input, even if the lists can't be loaded.
+        private async Task<ViewResult> ShowFormAgain(RevenueFormViewModel vm, CancellationToken ct)
+        {
+            SetError(await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct));
+
+            return View(vm);
         }
 
         private async Task<string?> PopulateCreateViewModelLists(RevenueFormViewModel vm, string userId, int orgId, CancellationToken ct)
