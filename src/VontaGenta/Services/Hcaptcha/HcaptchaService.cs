@@ -1,5 +1,4 @@
 #nullable disable
-using System.Text;
 using Newtonsoft.Json.Linq;
 
 namespace VontaGenta.Services
@@ -29,18 +28,18 @@ namespace VontaGenta.Services
 
             try
             {
-                var data = $"response={hcaptchaResponse}&secret={_config["Hcaptcha:Secret"]}";
-
-                StringContent content = new StringContent(data, Encoding.UTF8, "application/x-www-form-urlencoded");
+                // The response comes from the visitor's form. Encode it, so that it can't add fields such as another secret.
+                var content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["response"] = hcaptchaResponse,
+                    ["secret"] = _config["Hcaptcha:Secret"]
+                });
 
                 // using SendAsync to set the authentication header on a get request.
                 // See https://stackoverflow.com/a/40707446
                 using (var requestMessage = new HttpRequestMessage(HttpMethod.Post, verificationEndPoint))
                 {
-                    if (content != null)
-                    {
-                        requestMessage.Content = content;
-                    }
+                    requestMessage.Content = content;
                     response.Response = await _httpClient.SendAsync(requestMessage);
                 }
             }
