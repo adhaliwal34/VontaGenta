@@ -1,0 +1,12 @@
+output "container_app_environment_id" {
+  value = azurerm_container_app_environment.main.id
+}
+
+output "postgresql_host" {
+  value = azurerm_postgresql_flexible_server.main.fqdn
+}
+
+output "postgresql_administrator" {
+  description = "PostgreSQL user name of the administrator."
+  value       = azurerm_postgresql_flexible_server_active_directory_administrator.main.principal_name
+}
