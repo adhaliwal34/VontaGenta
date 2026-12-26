@@ -184,6 +184,116 @@ namespace VontaGenta.Tests
         }
 
         [Fact]
+        public async Task GetProjectsForOrgReturnsTheList()
+        {
+            _projects.Setup(r => r.GetProjectsForOrg(OrgId, It.IsAny<CancellationToken>(), null)).ReturnsAsync([_project]);
+
+            var dto = await _service.GetProjectsForOrg(OrgId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Same(_project, Assert.Single(dto.List));
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task GetProjectReturnsTheProject()
+        {
+            _projects.Setup(r => r.GetProjectAndRelatedFields(ProjectId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_project);
+
+            var dto = await _service.GetProjectAndRelatedFields(OrgId, ProjectId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Same(_project, dto.Project);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task GetProjectReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _projects.Setup(r => r.GetProjectAndRelatedFields(ProjectId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Project?)null);
+
+            var dto = await _service.GetProjectAndRelatedFields(OrgId, ProjectId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+        }
+
+        [Fact]
+        public async Task SaveProjectCommitsAndReportsTheStatus()
+        {
+            _projects.Setup(r => r.SaveProject(_project, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.SaveProject(OrgId, _project, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal("Item saved", dto.Status);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task SaveProjectRefusesAProjectCreatedForAnotherUser()
+        {
+            _project.AppUserID = "user-2";
+
+            var dto = await _service.SaveProject(OrgId, _project, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Cannot create projects for other users", dto.AppError);
+            VerifyNoTransaction();
+        }
+
+        [Fact]
+        public async Task DeleteProjectCommitsAndReportsTheStatus()
+        {
+            _projects.Setup(r => r.DeleteProject(_project, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.DeleteProject(OrgId, ProjectId, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal("Item deleted", dto.Status);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task UpdateProjectReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _projects.Setup(r => r.GetProject(ProjectId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Project?)null);
+
+            var dto = await _service.UpdateProject(OrgId, _project, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+            VerifyRolledBack();
+        }
+
+        [Fact]
+        public async Task DeleteProjectReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _projects.Setup(r => r.GetProject(ProjectId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Project?)null);
+
+            var dto = await _service.DeleteProject(OrgId, ProjectId, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+            VerifyRolledBack();
+        }
+
+        [Fact]
+        public async Task UpdateProjectChangesTheStoredRowButNotItsCreatorOrOrg()
+        {
+            var edited = new Project { ID = ProjectId, Name = "New name", ClientID = 6, AppUserID = "user-2", OrgID = 8 };
+            _projects.Setup(r => r.UpdateProject(_project, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.UpdateProject(OrgId, edited, UserId, CancellationToken.None);
+
+            Assert.Equal("Item updated", dto.Status);
+            Assert.Equal("New name", _project.Name);
+            Assert.Equal(6, _project.ClientID);
+            Assert.Equal(UserId, _project.AppUserID);
+            Assert.Equal(OrgId, _project.OrgID);
+            VerifyCommitted();
+        }
+
+        [Fact]
         public async Task ACancelledRequestIsRolledBackAndRethrown()
         {
             _projects.Setup(p => p.DeleteProject(_project, It.IsAny<CancellationToken>(), null))
@@ -210,5 +320,15 @@ namespace VontaGenta.Tests
             _unitOfWork.Verify(u => u.RollbackAsync(CancellationToken.None), Times.Once);
             _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
+
+        private void VerifyCommitted()
+        {
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(OrgId, It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Once);
+            _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+            _unitOfWork.Verify(u => u.RollbackAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        private void VerifyNoTransaction() =>
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<int>(), It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

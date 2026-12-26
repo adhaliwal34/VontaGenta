@@ -193,6 +193,129 @@ namespace VontaGenta.Tests
         }
 
         [Fact]
+        public async Task GetTotalCountReturnsTheTotal()
+        {
+            _costEntries.Setup(r => r.GetTotalCountCostEntriesForOrg(OrgId, 2026, 12, It.IsAny<CancellationToken>(), null)).ReturnsAsync(21);
+
+            var dto = await _service.GetTotalCountCostEntriesForOrg(OrgId, 2026, 12, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal(21, dto.Total);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task GetCostEntriesForOrgReturnsTheList()
+        {
+            _costEntries.Setup(r => r.GetCostEntriesForOrg(OrgId, 2026, 12, 2, 20, It.IsAny<CancellationToken>(), null)).ReturnsAsync([_costEntry]);
+
+            var dto = await _service.GetCostEntriesForOrg(OrgId, 2026, 12, 2, 20, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Same(_costEntry, Assert.Single(dto.List));
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task GetCostEntryReturnsTheCostEntry()
+        {
+            _costEntries.Setup(r => r.GetCostEntryAndRelatedFields(CostEntryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_costEntry);
+
+            var dto = await _service.GetCostEntryAndRelatedFields(OrgId, CostEntryId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Same(_costEntry, dto.CostEntry);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task GetCostEntryReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _costEntries.Setup(r => r.GetCostEntryAndRelatedFields(CostEntryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((CostEntry?)null);
+
+            var dto = await _service.GetCostEntryAndRelatedFields(OrgId, CostEntryId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+        }
+
+        [Fact]
+        public async Task SaveCostEntryCommitsAndReportsTheStatus()
+        {
+            _costEntries.Setup(r => r.SaveCostEntry(_costEntry, It.IsAny<CancellationToken>(), null)).ReturnsAsync(42);
+
+            var dto = await _service.SaveCostEntry(OrgId, _costEntry, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal("Item saved", dto.Status);
+            Assert.Equal(42, dto.SavedID);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task SaveCostEntryRefusesACostEntryCreatedForAnotherUser()
+        {
+            _costEntry.AppUserID = "user-2";
+
+            var dto = await _service.SaveCostEntry(OrgId, _costEntry, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Cannot create cost entries for other users", dto.AppError);
+            VerifyNoTransaction();
+        }
+
+        [Fact]
+        public async Task DeleteCostEntryCommitsAndReportsTheStatus()
+        {
+            _costEntries.Setup(r => r.DeleteCostEntry(_costEntry, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.DeleteCostEntry(OrgId, CostEntryId, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal("Item deleted", dto.Status);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task UpdateCostEntryReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _costEntries.Setup(r => r.GetCostEntry(CostEntryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((CostEntry?)null);
+
+            var dto = await _service.UpdateCostEntry(OrgId, _costEntry, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+            VerifyRolledBack();
+        }
+
+        [Fact]
+        public async Task DeleteCostEntryReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _costEntries.Setup(r => r.GetCostEntry(CostEntryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((CostEntry?)null);
+
+            var dto = await _service.DeleteCostEntry(OrgId, CostEntryId, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+            VerifyRolledBack();
+        }
+
+        [Fact]
+        public async Task UpdateCostEntryChangesTheStoredRowButNotItsCreatorOrOrg()
+        {
+            var edited = new CostEntry { ID = CostEntryId, Name = "New name", Amount = 12.5m, AppUserID = "user-2", OrgID = 8 };
+            _costEntries.Setup(r => r.UpdateCostEntry(_costEntry, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.UpdateCostEntry(OrgId, edited, UserId, CancellationToken.None);
+
+            Assert.Equal("Item updated", dto.Status);
+            Assert.Equal("New name", _costEntry.Name);
+            Assert.Equal(12.5m, _costEntry.Amount);
+            Assert.Equal(UserId, _costEntry.AppUserID);
+            Assert.Equal(OrgId, _costEntry.OrgID);
+            VerifyCommitted();
+        }
+
+        [Fact]
         public async Task ACancelledRequestIsRolledBackAndRethrown()
         {
             _costEntries.Setup(c => c.DeleteCostEntry(_costEntry, It.IsAny<CancellationToken>(), null))
@@ -219,5 +342,15 @@ namespace VontaGenta.Tests
             _unitOfWork.Verify(u => u.RollbackAsync(CancellationToken.None), Times.Once);
             _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
+
+        private void VerifyCommitted()
+        {
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(OrgId, It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Once);
+            _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+            _unitOfWork.Verify(u => u.RollbackAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        private void VerifyNoTransaction() =>
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<int>(), It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

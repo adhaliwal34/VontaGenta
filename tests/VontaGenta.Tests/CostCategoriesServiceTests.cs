@@ -188,6 +188,126 @@ namespace VontaGenta.Tests
         }
 
         [Fact]
+        public async Task GetCategoriesForOrgReturnsTheList()
+        {
+            _categories.Setup(r => r.GetCategoriesForOrg(OrgId, It.IsAny<CancellationToken>(), null)).ReturnsAsync([_category]);
+
+            var dto = await _service.GetCategoriesForOrg(OrgId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Same(_category, Assert.Single(dto.List));
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task GetCategoryReturnsTheCategory()
+        {
+            _categories.Setup(r => r.GetCategory(CategoryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_category);
+
+            var dto = await _service.GetCategory(OrgId, CategoryId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Same(_category, dto.Category);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task GetCategoryReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _categories.Setup(r => r.GetCategory(CategoryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Category?)null);
+
+            var dto = await _service.GetCategory(OrgId, CategoryId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+        }
+
+        [Fact]
+        public async Task SaveCategoryCommitsAndReportsTheStatus()
+        {
+            _categories.Setup(r => r.SaveCategory(_category, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.SaveCategory(OrgId, _category, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal("Item saved", dto.Status);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task SaveCategoryRefusesACategoryCreatedForAnotherUser()
+        {
+            _category.AppUserID = "user-2";
+
+            var dto = await _service.SaveCategory(OrgId, _category, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Cannot create categories for other users", dto.AppError);
+            VerifyNoTransaction();
+        }
+
+        [Fact]
+        public async Task DeleteCategoryCommitsAndReportsTheStatus()
+        {
+            _categories.Setup(r => r.DeleteCategory(_category, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.DeleteCategory(OrgId, CategoryId, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal("Item deleted", dto.Status);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task UpdateCategoryReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _categories.Setup(r => r.GetCategory(CategoryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Category?)null);
+
+            var dto = await _service.UpdateCategory(OrgId, _category, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+            VerifyRolledBack();
+        }
+
+        [Fact]
+        public async Task DeleteCategoryReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _categories.Setup(r => r.GetCategory(CategoryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Category?)null);
+
+            var dto = await _service.DeleteCategory(OrgId, CategoryId, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+            VerifyRolledBack();
+        }
+
+        [Fact]
+        public async Task UpdateCategoryChangesTheStoredRowButNotItsCreatorOrOrg()
+        {
+            var edited = new Category { ID = CategoryId, Name = "New name", AppUserID = "user-2", OrgID = 8 };
+            _categories.Setup(r => r.UpdateCategory(_category, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.UpdateCategory(OrgId, edited, UserId, CancellationToken.None);
+
+            Assert.Equal("Item updated", dto.Status);
+            Assert.Equal("New name", _category.Name);
+            Assert.Equal(UserId, _category.AppUserID);
+            Assert.Equal(OrgId, _category.OrgID);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task SaveCategoryReportsWhenNothingIsInserted()
+        {
+            _categories.Setup(r => r.SaveCategory(_category, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+
+            var dto = await _service.SaveCategory(OrgId, _category, UserId, CancellationToken.None);
+
+            Assert.Equal("Save failed", dto.AppError);
+            VerifyRolledBack();
+        }
+
+        [Fact]
         public async Task ACancelledRequestIsRolledBackAndRethrown()
         {
             _categories.Setup(c => c.DeleteCategory(_category, It.IsAny<CancellationToken>(), null))
@@ -222,5 +342,15 @@ namespace VontaGenta.Tests
             _unitOfWork.Verify(u => u.RollbackAsync(CancellationToken.None), Times.Once);
             _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
+
+        private void VerifyCommitted()
+        {
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(OrgId, It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Once);
+            _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+            _unitOfWork.Verify(u => u.RollbackAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        private void VerifyNoTransaction() =>
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<int>(), It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

@@ -142,6 +142,99 @@ namespace VontaGenta.Tests
         }
 
         [Fact]
+        public async Task GetClientsForOrgReturnsTheList()
+        {
+            _clients.Setup(r => r.GetClientsForOrg(OrgId, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync([_client]);
+
+            var dto = await _service.GetClientsForOrg(OrgId, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Same(_client, Assert.Single(dto.List));
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task GetClientReturnsTheClient()
+        {
+            _clients.Setup(r => r.GetClientAndRelatedFields(ClientId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_client);
+
+            var dto = await _service.GetClientAndRelatedFields(OrgId, ClientId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Same(_client, dto.Client);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task GetClientReturnsNotFoundWhenNoRowMatches()
+        {
+            // Row level security hides another org's row, so the repo returns null
+            _clients.Setup(r => r.GetClientAndRelatedFields(ClientId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Client?)null);
+
+            var dto = await _service.GetClientAndRelatedFields(OrgId, ClientId, CancellationToken.None);
+
+            Assert.Equal("Error: Not found", dto.AppError);
+        }
+
+        [Fact]
+        public async Task SaveClientCommitsAndReportsTheStatus()
+        {
+            _clients.Setup(r => r.SaveClient(_client, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.SaveClient(OrgId, _client, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal("Item saved", dto.Status);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task SaveClientRefusesAClientCreatedForAnotherUser()
+        {
+            _client.AppUserID = "user-2";
+
+            var dto = await _service.SaveClient(OrgId, _client, UserId, CancellationToken.None);
+
+            Assert.Equal("Error: Cannot create clients for other users", dto.AppError);
+            VerifyNoTransaction();
+        }
+
+        [Fact]
+        public async Task UpdateClientCommitsAndReportsTheStatus()
+        {
+            _clients.Setup(r => r.UpdateClient(_client, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.UpdateClient(OrgId, _client, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal("Item updated", dto.Status);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task DeleteClientCommitsAndReportsTheStatus()
+        {
+            _clients.Setup(r => r.DeleteClient(ClientId, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+
+            var dto = await _service.DeleteClient(OrgId, ClientId, UserId, CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            Assert.Equal("Item deleted", dto.Status);
+            VerifyCommitted();
+        }
+
+        [Fact]
+        public async Task SaveClientReportsWhenNothingIsInserted()
+        {
+            _clients.Setup(r => r.SaveClient(_client, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+
+            var dto = await _service.SaveClient(OrgId, _client, UserId, CancellationToken.None);
+
+            Assert.Equal("Save failed", dto.AppError);
+            VerifyRolledBack();
+        }
+
+        [Fact]
         public async Task ACancelledRequestIsRolledBackAndRethrown()
         {
             _clients.Setup(c => c.DeleteClient(ClientId, UserId, It.IsAny<CancellationToken>(), null))
@@ -168,5 +261,15 @@ namespace VontaGenta.Tests
             _unitOfWork.Verify(u => u.RollbackAsync(CancellationToken.None), Times.Once);
             _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
+
+        private void VerifyCommitted()
+        {
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(OrgId, It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Once);
+            _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
+            _unitOfWork.Verify(u => u.RollbackAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        private void VerifyNoTransaction() =>
+            _unitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<int>(), It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }
