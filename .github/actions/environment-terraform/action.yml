@@ -1,0 +1,59 @@
+# Signs in to Azure and connects Terraform to an environment's state. The job
+# that uses it needs `id-token: write` and the matching GitHub environment.
+name: Set up Terraform for an environment
+description: Signs in to Azure without a stored credential and initialises infra/pipeline/environment.
+
+inputs:
+  environment:
+    description: test or production
+    required: true
+  client-id:
+    description: Client ID of the environment's infra identity
+    required: true
+  tenant-id:
+    description: Entra tenant ID
+    required: true
+  state-storage-account:
+    description: Storage account that holds the Terraform state
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # No subscription ID here, because GitHub logs a step's inputs. The identity
+    # can only see one subscription, so it's found and masked in the next step.
+    - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+      with:
+        client-id: ${{ inputs.client-id }}
+        tenant-id: ${{ inputs.tenant-id }}
+        allow-no-subscriptions: true
+
+    - name: Pass the sign-in details to Terraform
+      shell: bash
+      env:
+        CLIENT_ID: ${{ inputs.client-id }}
+        TENANT_ID: ${{ inputs.tenant-id }}
+      run: |
+        subscription_id=$(az account show --query id --output tsv)
+        echo "::add-mask::$subscription_id"
+        {
+          echo "ARM_CLIENT_ID=$CLIENT_ID"
+          echo "ARM_TENANT_ID=$TENANT_ID"
+          echo "ARM_SUBSCRIPTION_ID=$subscription_id"
+          echo "ARM_USE_OIDC=true"
+        } >> "$GITHUB_ENV"
+
+    - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      with:
+        terraform_version: "1.17.3"
+        terraform_wrapper: false
+
+    - name: Connect to the environment's state
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        STATE_STORAGE_ACCOUNT: ${{ inputs.state-storage-account }}
+      run: |
+        terraform -chdir=infra/pipeline/environment init -input=false -lockfile=readonly \
+          -backend-config="storage_account_name=$STATE_STORAGE_ACCOUNT" \
+          -backend-config="container_name=$ENVIRONMENT"
