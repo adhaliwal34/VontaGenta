@@ -9,7 +9,8 @@ It's being built in stages. So far there are two parts:
 - [environment](environment): the Azure resources of one environment, which a workflow creates and
   destroys. Test and production use the same code, in [infra/modules/environment](../modules/environment).
 
-The workflows that deploy the app come next, so for now an environment is empty.
+The workflows that deploy the app come next, so for now an environment is empty. The images they'll
+deploy are ready: see [Container images](#container-images).
 
 ## How access works
 
@@ -142,6 +143,25 @@ If a run is stopped part-way, the state can stay locked and the next run says so
 is in progress, then break the lease on `environment.tfstate` in the environment's container in the
 Azure portal. You need the Storage Blob Data Contributor role on that container, which an Owner can
 give themselves and remove afterwards.
+
+## Container images
+
+CI builds two images from the [Dockerfile](../../Dockerfile), for the web app and the migrations, and
+runs them against a throwaway database. After a merge to `main`, once every other check has passed, it
+publishes them to GitHub's registry, tagged with the commit:
+
+- `ghcr.io/adhaliwal34/vontagenta-web`
+- `ghcr.io/adhaliwal34/vontagenta-migrations`
+
+They're public, so Azure needs no registry password. They contain no settings or secrets, have no shell,
+and don't run as root.
+
+GitHub makes a new package private. After the first publish, open each one from your profile's
+**Packages** tab, then **Package settings** > **Change visibility** > **Public**. This can't be undone.
+
+Nobody can reach PostgreSQL from outside the private network, so the migrations image also sets up a new
+server. It creates the database, which its own identity owns, and a role with limited rights that only
+the web app's identity can sign in as. Then it runs the migrations.
 
 ## Change or remove the bootstrap
 
