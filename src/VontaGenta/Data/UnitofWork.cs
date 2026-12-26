@@ -6,7 +6,6 @@ namespace VontaGenta.Data
 {
     public class UnitOfWork : IUnitOfWork, IAsyncDisposable
     {
-        private readonly string _connectionString;
         private readonly ILogger<UnitOfWork> _logger;
         private readonly Lazy<IClientsRepo> _lazyClients;
         private readonly Lazy<IProjectsRepo> _lazyProjects;
@@ -41,11 +40,10 @@ namespace VontaGenta.Data
         public IUserOrgRolesRepo UserOrgRoles => _lazyUserOrgRoles.Value;
         public IUserOrgsRepo UserOrgs => _lazyUserOrgs.Value;
 
-        public UnitOfWork(IConfiguration config,
+        public UnitOfWork(NpgsqlDataSource dataSource,
             ILoggerFactory loggerFactory)
         {
-            _connectionString = config["ConnectionStrings:ApplicationDbContext"] ?? throw new InvalidOperationException("Connection string not found");
-            _connection = new NpgsqlConnection(_connectionString);
+            _connection = dataSource.CreateConnection();
             _logger = loggerFactory.CreateLogger<UnitOfWork>();
 
             // Lazy instantiation — repo only created when .Value is first accessed

@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 using Serilog;
 using VontaGenta.Commands;
 using VontaGenta.Data;
@@ -25,10 +24,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 // Add services to the container.
-var connectionString = builder.Configuration.GetConnectionString("ApplicationDbContext");
-// ApplicationDbContext is added with Scoped lifetime by default.
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseNpgsql(connectionString));
+builder.Services.AddDatabaseServices();
 
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 

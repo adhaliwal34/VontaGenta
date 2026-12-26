@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using DbUp.Engine.Output;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using VontaGenta.Data;
 using VontaGenta.Migrations;
@@ -83,6 +82,9 @@ namespace VontaGenta.DbTests
             }
         }
 
+        /// <summary>The app's own source of connections, as the app role. Shared by every test that needs it.</summary>
+        public NpgsqlDataSource AppDataSource => field ??= DatabaseConnection.CreateDataSource(AppConnectionString);
+
         /// <summary>
         /// Opens a connection as the app role. Skips the test if no server is configured.
         /// Connections with the same <paramref name="applicationName"/> share a pool.
@@ -109,13 +111,7 @@ namespace VontaGenta.DbTests
         public UnitOfWork CreateUnitOfWork()
         {
             SkipIfNotConfigured();
-            var config = new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["ConnectionStrings:ApplicationDbContext"] = AppConnectionString,
-                })
-                .Build();
-            return new UnitOfWork(config, NullLoggerFactory.Instance);
+            return new UnitOfWork(AppDataSource, NullLoggerFactory.Instance);
         }
 
         public void SkipIfNotConfigured()
@@ -144,8 +140,11 @@ namespace VontaGenta.DbTests
 
         public async ValueTask DisposeAsync()
         {
-            if (IsConfigured)
-                await DropDatabaseAsync();
+            if (!IsConfigured)
+                return;
+
+            await AppDataSource.DisposeAsync();
+            await DropDatabaseAsync();
         }
 
         private string AdminConnectionString(string database) =>
