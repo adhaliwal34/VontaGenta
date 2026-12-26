@@ -1,11 +1,11 @@
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 using Serilog;
 using VontaGenta.Commands;
 using VontaGenta.Data;
 using VontaGenta.DependencyInjection;
 using VontaGenta.Entities;
+using VontaGenta.HealthChecks;
 
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
@@ -25,10 +25,11 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 // Add services to the container.
-var connectionString = builder.Configuration.GetConnectionString("ApplicationDbContext");
-// ApplicationDbContext is added with Scoped lifetime by default.
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseNpgsql(connectionString));
+builder.Services.AddDatabaseServices();
+
+builder.Services.AddDataProtectionServices();
+
+builder.Services.AddAppHealthChecks();
 
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
@@ -106,6 +107,7 @@ app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
 app.MapRazorPages();
+app.MapAppHealthChecks();
 
 // Logging is set to warnings and errors only, which hides the usual "Now listening on" message, so show the
 // addresses in the terminal. This isn't logged, and isn't shown when the output is redirected,

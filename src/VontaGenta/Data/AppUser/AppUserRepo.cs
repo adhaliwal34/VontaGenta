@@ -9,13 +9,13 @@ namespace VontaGenta.Data
     public class AppUserRepo : IAppUserRepo
     {
         private readonly UserManager<AppUser> _userManager;
-        private readonly IConfiguration _config;
+        private readonly NpgsqlDataSource _dataSource;
 
         public AppUserRepo(UserManager<AppUser> userManager,
-            IConfiguration config)
+            NpgsqlDataSource dataSource)
         {
             _userManager = userManager;
-            _config = config;
+            _dataSource = dataSource;
         }
 
         public async Task<AppUser?> GetAppUser(ClaimsPrincipal user)
@@ -31,8 +31,7 @@ namespace VontaGenta.Data
             }
 
             email = _userManager.NormalizeName(email);
-            var connectionString = _config["ConnectionStrings:ApplicationDbContext"];
-            using (var connection = new NpgsqlConnection(connectionString))
+            using (var connection = _dataSource.CreateConnection())
             {
                 var parameters = new { Email = email };
                 var sql = @"SELECT

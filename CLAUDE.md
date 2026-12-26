@@ -38,7 +38,8 @@ The web app is in `src/VontaGenta`, the migration runner in `src/VontaGenta.Migr
 Layering: `Controllers` → `Services` → `Data` (repos) → PostgreSQL. Each feature (Clients, Projects, CostEntries, Revenues, Timesheets, Orgs, ...) has a file set in each layer, plus `Models/<Feature>` (view models), `Mapping/<Feature>Mappings.cs` (manual extension-method mapping, no AutoMapper) and `DependencyInjection/<Feature>ServicesExtensions.cs`. A new feature must be registered with an `Add<Feature>Services()` call in [Program.cs](src/VontaGenta/Program.cs).
 
 ### Data access: Dapper, not EF, for app data
-- Entity Framework (`ApplicationDbContext`) is used only for ASP.NET Identity (`AppUser`, roles) and Identity UI under `Areas/Identity`.
+- Entity Framework (`ApplicationDbContext`) is used only for ASP.NET Identity (`AppUser`, roles), Identity UI under `Areas/Identity`, and the Data Protection keys.
+- Every connection comes from the one `NpgsqlDataSource` that `AddDatabaseServices` registers. Don't create an `NpgsqlConnection` from the connection string: in Azure that has no password, because the data source signs in as the managed identity in `Database:ManagedIdentityClientId`.
 - All domain queries are raw SQL through Dapper over an `NpgsqlConnection` held by `UnitOfWork` ([Data/UnitofWork.cs](src/VontaGenta/Data/UnitofWork.cs)). SQL uses lowercase Postgres table and column names (`clients`, `aspnetusers`, `userorgs`).
 - Repos derive from `RepoBase`, which exposes `Connection` and `Transaction` from the unit of work. Services reach repos only through `IUnitOfWork` (for example `_unitOfWork.Clients`). Repos are created lazily inside `UnitOfWork`. Adding a repo means editing `IUnitOfWork`, `UnitOfWork` (field, property and lazy initialiser) and the feature's DI extension.
 - Services open transactions explicitly (`BeginTransactionAsync` / `CommitAsync` / `RollbackAsync`), for reads as well as writes on feature tables, because RLS needs the active org set in the transaction (see below). Roll back with `CancellationToken.None`, so the rollback in a `catch` block can't throw and hide the original error when the request is cancelled.
@@ -68,6 +69,8 @@ Repos have no try/catch, so every exception reaches the caller. A repo returning
 - `UserOrgsService.GetActiveOrg` and `OrgsService.GetOrgs` have no catch on purpose, and `AppUserRepo` and `AppTimeZonesRepo` are called without a service. Their errors go to the error page, which doesn't need the database. The `create-user` command catches time zone errors itself.
 
 ### Other notes
+- The Data Protection keys, which protect login cookies, form tokens and emailed links, are in the `dataprotectionkeys` table, so that a restarted container doesn't log everyone out. They aren't encrypted. Never show or log that table.
+- `/health/live` says the app is running and `/health/ready` says it can also read the database. Both are public, so they show only `Healthy` or `Unhealthy`.
 - Serilog writes to `logs/` and is configured in `appsettings.json`.
 - Select lists for views are built by `ViewHelpers/SelectListHelpers.cs` via the `IHas*SelectLists` interfaces in `Models/Interfaces`.
 - Registration is gated by the `RegistrationEnabled` setting, and hCaptcha and AWS SES email are wired in via the `Hcaptcha` and `Emails` services.
