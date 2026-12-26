@@ -36,6 +36,9 @@ runs:
       run: |
         subscription_id=$(az account show --query id --output tsv)
         echo "::add-mask::$subscription_id"
+        # Terraform shortens long resource IDs in its progress messages, which
+        # cuts off the last part of the subscription ID
+        echo "::add-mask::${subscription_id%-*}"
         {
           echo "ARM_CLIENT_ID=$CLIENT_ID"
           echo "ARM_TENANT_ID=$TENANT_ID"
