@@ -5,6 +5,7 @@ using VontaGenta.Commands;
 using VontaGenta.Data;
 using VontaGenta.DependencyInjection;
 using VontaGenta.Entities;
+using VontaGenta.HealthChecks;
 
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
@@ -27,6 +28,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 builder.Services.AddDatabaseServices();
 
 builder.Services.AddDataProtectionServices();
+
+builder.Services.AddAppHealthChecks();
 
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
@@ -104,6 +107,7 @@ app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
 app.MapRazorPages();
+app.MapAppHealthChecks();
 
 // Logging is set to warnings and errors only, which hides the usual "Now listening on" message, so show the
 // addresses in the terminal. This isn't logged, and isn't shown when the output is redirected,

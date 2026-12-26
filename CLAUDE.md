@@ -70,6 +70,7 @@ Repos have no try/catch, so every exception reaches the caller. A repo returning
 
 ### Other notes
 - The Data Protection keys, which protect login cookies, form tokens and emailed links, are in the `dataprotectionkeys` table, so that a restarted container doesn't log everyone out. They aren't encrypted. Never show or log that table.
+- `/health/live` says the app is running and `/health/ready` says it can also read the database. Both are public, so they show only `Healthy` or `Unhealthy`.
 - Serilog writes to `logs/` and is configured in `appsettings.json`.
 - Select lists for views are built by `ViewHelpers/SelectListHelpers.cs` via the `IHas*SelectLists` interfaces in `Models/Interfaces`.
 - Registration is gated by the `RegistrationEnabled` setting, and hCaptcha and AWS SES email are wired in via the `Hcaptcha` and `Emails` services.
