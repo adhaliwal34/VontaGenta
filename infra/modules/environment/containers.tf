@@ -32,6 +32,11 @@ resource "azurerm_container_app_environment" "main" {
   }
 
   tags = var.tags
+
+  # Deleting it has taken over 25 minutes, close to the default limit of 30
+  timeouts {
+    delete = "60m"
+  }
 }
 
 # Sending logs this way doesn't need the workspace's shared key.
