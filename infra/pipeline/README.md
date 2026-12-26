@@ -3,8 +3,13 @@
 This is a commercial-style deployment from GitHub Actions to a test and a production environment
 on Azure. If you just want to try the app, use the quick start in [infra/](../README.md) instead.
 
-It's being built in stages. So far there's only the bootstrap: the one-off set-up that a person runs
-so that the pipeline can work. The environments and the deployment workflows come next.
+It's being built in stages. So far there are two parts:
+
+- [bootstrap](bootstrap): the one-off set-up that a person runs so that the pipeline can work.
+- [environment](environment): the Azure resources of one environment, which a workflow creates and
+  destroys. Test and production use the same code, in [infra/modules/environment](../modules/environment).
+
+The workflows that deploy the app come next, so for now an environment is empty.
 
 ## How access works
 
@@ -15,7 +20,7 @@ so that the pipeline can work. The environments and the deployment workflows com
 - **The pipeline can't change its own access.** The identities, role assignments, Key Vaults and
   state storage are managed only by the bootstrap, in a resource group where no pipeline identity
   has Contributor.
-- **No database passwords.** PostgreSQL will use Entra ID sign-in. The app and the migrations have
+- **No database passwords.** PostgreSQL accepts only Entra ID sign-in. The app and the migrations have
   separate identities, so the app never has the rights of the schema owner.
 
 | Identity, one per environment | Used by | Access |
@@ -23,7 +28,7 @@ so that the pipeline can work. The environments and the deployment workflows com
 | `github-<env>-infra` | Workflow that creates and destroys the environment | Contributor on the environment's resource group, read and write its own Terraform state, attach the two identities below to containers |
 | `github-<env>-deploy` | Workflow that releases the app | Manage Container Apps and jobs in the environment's resource group |
 | `<env>-app` | The web app | Read the email and hCaptcha secrets |
-| `<env>-migrations` | The migrations job | Will own the database schema. No Azure roles |
+| `<env>-migrations` | The migrations job | Administers PostgreSQL and will own the database schema. No Azure roles |
 
 People can be given two read-only roles: cost viewer (costs of the whole subscription) and
 troubleshooter (the resources of both environments).
@@ -96,7 +101,49 @@ In the repo's **Settings > Environments**, create `test-infra`, `test-deploy`, `
 For the two production environments, also turn on **Required reviewers** and add yourself. Leave
 **Prevent self-review** off if you're the only maintainer, or nobody could approve your runs.
 
-## Change or remove it
+## What an environment contains
+
+- **A private network** with one subnet for the containers and one for PostgreSQL. PostgreSQL has no
+  public address. Its network rules accept connections only from the containers' subnet, on port 5432,
+  and let it reach only Entra ID (for sign-in) and Azure Storage (for its backups).
+- **PostgreSQL 18** on the smallest size, B1ms. The environment's migrations identity is the
+  administrator. There's no password to leak, because password sign-in is off.
+- **A Container Apps environment**, where the app and the migrations job will run. Azure keeps its
+  load balancer and public IP addresses in an extra resource group, `ME_...`.
+- **A Log Analytics workspace** for the containers' logs, with a daily cap to limit the cost. It
+  refuses shared keys, so reading the logs needs an Azure role.
+
+## Create or destroy an environment
+
+Do the bootstrap first. Then, in the repo's **Actions** tab, choose **Azure environments** >
+**Run workflow**, keep the branch as `main`, and choose the environment and the action. Or:
+
+```bash
+gh workflow run environments.yml --ref main -f environment=test -f action=create
+gh workflow run environments.yml --ref main -f environment=test -f action=destroy
+```
+
+`create` also updates an environment that already exists. **`destroy` deletes the database and
+everything in it.**
+
+- **Test** runs without an approval. A nightly run destroys anything left in it.
+- **Production** needs two approvals: one to make the plan and one to apply it. Read the plan in the
+  first job's log before you give the second. Nothing destroys production automatically.
+
+Each environment costs about 4-5p an hour, or £33-35 a month if it's left on (list prices, December
+2026). GitHub turns off scheduled workflows in a public repo after 60 days without activity, so don't
+rely on the nightly run alone. The budget alert is the backstop.
+
+The repo's logs are public, so the subscription ID is masked in them. The saved plan can contain
+sensitive values, so it goes from one job to the next through the private state storage, not a GitHub
+artifact.
+
+If a run is stopped part-way, the state can stay locked and the next run says so. Check that no run
+is in progress, then break the lease on `environment.tfstate` in the environment's container in the
+Azure portal. You need the Storage Blob Data Contributor role on that container, which an Owner can
+give themselves and remove afterwards.
+
+## Change or remove the bootstrap
 
 To change something, edit the Terraform and run `apply` again as the same person. The person who
 applies it gets access to the secrets and to the bootstrap's state, so a different person would
@@ -108,11 +155,16 @@ that, or you'd lose the record of what they contain. Deleted Key Vaults stay rec
 
 ## Tests
 
-`terraform test` checks who is trusted and which roles each identity gets. It uses a mock provider, so
-it needs no Azure sign-in and creates nothing. CI runs it on every pull request. Run it before you
-create `backend.tf`, or in a separate clone.
+`terraform test` uses a mock provider, so it needs no Azure sign-in and creates nothing. CI runs it on
+every pull request. The bootstrap's tests check who is trusted and which roles each identity gets.
+The environment's check that PostgreSQL has no public access or passwords, its network rules, and who
+administers it.
+
+Run the bootstrap's before you create `backend.tf`, or in a separate clone.
 
 ```bash
 terraform -chdir=infra/pipeline/bootstrap init -backend=false
 terraform -chdir=infra/pipeline/bootstrap test
+terraform -chdir=infra/pipeline/environment init -backend=false
+terraform -chdir=infra/pipeline/environment test
 ```

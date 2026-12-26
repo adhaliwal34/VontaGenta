@@ -166,14 +166,19 @@ jobs:
       - name: Check formatting
         run: terraform fmt -check -recursive -diff infra
 
-      # Neither command signs in to Azure or reads any state
+      # None of these commands signs in to Azure or reads any state
       - name: Validate
         run: |
           terraform -chdir=infra/terraform init -backend=false -lockfile=readonly
           terraform -chdir=infra/terraform validate
           terraform -chdir=infra/pipeline/bootstrap init -backend=false -lockfile=readonly
           terraform -chdir=infra/pipeline/bootstrap validate
+          terraform -chdir=infra/pipeline/environment init -backend=false -lockfile=readonly
+          terraform -chdir=infra/pipeline/environment validate
 
-      # Uses a mock provider, so it doesn't sign in to Azure either
+      # These use a mock provider, so they don't sign in to Azure either
       - name: Test the pipeline's access rules
         run: terraform -chdir=infra/pipeline/bootstrap test
+
+      - name: Test the environments' security settings
+        run: terraform -chdir=infra/pipeline/environment test
