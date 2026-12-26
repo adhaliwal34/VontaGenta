@@ -100,14 +100,6 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(TimesheetFormViewModel vm, CancellationToken ct)
         {
-            var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
-
-            if (!string.IsNullOrEmpty(errors))
-            {
-                SetError(errors);
-                return RedirectToAction(nameof(Index), new { vm.FilterByDate });
-            }
-
             if (ModelState.IsValid)
             {
                 var timesheet = new Timesheet();
@@ -123,14 +115,14 @@ namespace VontaGenta.Controllers
                         ModelState.AddValidationErrors(dto.AppErrorList);
                     }
 
-                    return View(vm);
+                    return await ShowFormAgain(vm, ct);
                 }
 
                 SetStatus(dto.Status);
                 return RedirectToAction(nameof(Index), new { vm.FilterByDate });
             }
 
-            return View(vm);
+            return await ShowFormAgain(vm, ct);
         }
 
         /*// POST: Tasks/EndTask
@@ -211,15 +203,6 @@ namespace VontaGenta.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(int id, TimesheetFormViewModel vm, CancellationToken ct)
         {
-
-            var errors = await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct);
-
-            if (!string.IsNullOrEmpty(errors))
-            {
-                SetError(errors);
-                return RedirectToAction(nameof(Index), new { vm.FilterByDate });
-            }
-
             if (ModelState.IsValid)
             {
                 var updatedTimesheet = new Timesheet { ID = id };
@@ -236,14 +219,14 @@ namespace VontaGenta.Controllers
                     SetError(dto.AppError);
                     ModelState.AddValidationErrors(dto.AppErrorList);
 
-                    return View(vm);
+                    return await ShowFormAgain(vm, ct);
                 }
 
                 SetStatus(dto.Status);
                 return RedirectToAction(nameof(Index), new { vm.FilterByDate });
             }
 
-            return View(vm);
+            return await ShowFormAgain(vm, ct);
         }
 
         // GET: Timesheets/Delete/5
@@ -280,6 +263,14 @@ namespace VontaGenta.Controllers
 
             SetStatus(dto.Status);
             return RedirectToAction(nameof(Index), new { filterByDate });
+        }
+
+        // Shows the form again with the user's input, even if the lists can't be loaded.
+        private async Task<ViewResult> ShowFormAgain(TimesheetFormViewModel vm, CancellationToken ct)
+        {
+            SetError(await PopulateCreateViewModelSelectLists(vm, CurrentUser.Id, ActiveOrg.ID, ct));
+
+            return View(vm);
         }
 
         private async Task<string?> PopulateCreateViewModelLists(TimesheetFormViewModel vm, string userId, int orgId, CancellationToken ct)

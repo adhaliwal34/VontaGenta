@@ -17,6 +17,7 @@ namespace VontaGenta.Tests
         private const string UserId = "user-1";
         private const string TimeZoneId = "Asia/Singapore";
         private const string Error = "Error: Not found";
+        private const string ListError = "Error getting projects: Database down";
 
         private readonly Mock<ITimesheetsService> _timesheets = new();
         private readonly Mock<IProjectsService> _projects = new();
@@ -168,6 +169,55 @@ namespace VontaGenta.Tests
         }
 
         [Theory]
+        [InlineData("Create")]
+        [InlineData("Edit")]
+        public async Task AFailedSaveKeepsTheInputWhenTheListsCannotBeLoadedEither(string action)
+        {
+            SetUpListError();
+            _timesheets.Setup(s => s.SaveTimesheet(OrgId, It.IsAny<Timesheet>(), UserId, TimeZoneId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new SaveTimesheetDTO { AppError = Error });
+            _timesheets.Setup(s => s.UpdateTimesheet(OrgId, It.IsAny<Timesheet>(), UserId, TimeZoneId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new UpdateTimesheetDTO { AppError = Error });
+
+            var result = await Post(action);
+
+            Assert.Same(_vm, Assert.IsType<ViewResult>(result).Model);
+            Assert.Equal([Error, ListError], _controller.TempData.ReadErrorMessages());
+        }
+
+        [Theory]
+        [InlineData("Create")]
+        [InlineData("Edit")]
+        public async Task AnInvalidFormKeepsTheInputWhenTheListsCannotBeLoaded(string action)
+        {
+            SetUpListError();
+            _controller.ModelState.AddModelError("ProjectID", "Required");
+
+            var result = await Post(action);
+
+            Assert.Same(_vm, Assert.IsType<ViewResult>(result).Model);
+            Assert.Equal([ListError], _controller.TempData.ReadErrorMessages());
+            _timesheets.VerifyNoOtherCalls();
+        }
+
+        [Theory]
+        [InlineData("Create")]
+        [InlineData("Edit")]
+        public async Task ASaveDoesNotNeedTheLists(string action)
+        {
+            SetUpListError();
+            _timesheets.Setup(s => s.SaveTimesheet(OrgId, It.IsAny<Timesheet>(), UserId, TimeZoneId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new SaveTimesheetDTO { Status = "Saved" });
+            _timesheets.Setup(s => s.UpdateTimesheet(OrgId, It.IsAny<Timesheet>(), UserId, TimeZoneId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new UpdateTimesheetDTO { Status = "Saved" });
+
+            AssertRedirectsToTheDay(await Post(action), "FilterByDate");
+
+            Assert.Equal(["Saved"], _controller.TempData.ReadStatusMessages());
+            Assert.Empty(_controller.TempData.ReadErrorMessages());
+        }
+
+        [Theory]
         [InlineData("Item deleted", null)]
         [InlineData(null, Error)]
         public async Task DeleteGoesBackToTheDayWithTheResult(string? status, string? error)
@@ -180,6 +230,10 @@ namespace VontaGenta.Tests
             Assert.Equal(status == null ? [] : [status], _controller.TempData.ReadStatusMessages());
             Assert.Equal(error == null ? [] : [error], _controller.TempData.ReadErrorMessages());
         }
+
+        private void SetUpListError() =>
+            _projects.Setup(p => p.GetProjectsForOrg(OrgId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new GetProjectsDTO { AppError = "Database down" });
 
         private Task<IActionResult> Post(string action) =>
             action == "Create"
