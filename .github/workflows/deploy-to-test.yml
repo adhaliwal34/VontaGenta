@@ -16,6 +16,10 @@ on:
       commit:
         description: Full ID of a commit on main. Leave empty for the latest
         type: string
+      keep:
+        description: Keep test running if it passes
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -97,8 +101,9 @@ jobs:
           done
 
   # The group is the one that environments.yml uses, and covers everything from
-  # creating test to destroying it. So neither the nightly destroy nor another
-  # run can interfere. If several runs are waiting, GitHub keeps the newest.
+  # creating test to destroying it. So while it runs, neither the nightly
+  # destroy nor another run can interfere. If several runs are waiting, GitHub
+  # keeps the newest.
   test:
     name: Test
     needs: choose
@@ -115,3 +120,4 @@ jobs:
       commit: ${{ needs.choose.outputs.commit }}
       web-image: ${{ needs.choose.outputs.web-image }}
       migrations-image: ${{ needs.choose.outputs.migrations-image }}
+      keep: ${{ inputs.keep || false }} # After a merge there are no inputs

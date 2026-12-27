@@ -17,6 +17,11 @@ inputs:
     description: Migrations image, with its digest
     required: true
 
+outputs:
+  address:
+    description: The app's address
+    value: ${{ steps.check.outputs.address }}
+
 runs:
   using: composite
   steps:
@@ -77,6 +82,7 @@ runs:
 
     # The registration page also shows that the hCaptcha site key was read
     - name: Check the app
+      id: check
       shell: bash
       env:
         ENVIRONMENT: ${{ inputs.environment }}
@@ -89,3 +95,4 @@ runs:
             --retry 10 --retry-delay 5 --retry-all-errors "https://$host$path"
           echo "$path works"
         done
+        echo "address=https://$host" >> "$GITHUB_OUTPUT"

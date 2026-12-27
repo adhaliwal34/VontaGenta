@@ -9,7 +9,8 @@ It's being built in stages. So far there are three parts:
 - [environment](environment): the Azure resources of one environment, which a workflow creates and
   destroys. Test and production use the same code, in [infra/modules/environment](../modules/environment).
 
-- [Deploy to test](#deploy-to-test): a workflow that tries a commit on Azure, then removes everything.
+- [Deploy to test](#deploy-to-test): a workflow that tries a commit on Azure, then normally
+  removes everything.
 
 The workflow that deploys to production comes next.
 
@@ -166,8 +167,8 @@ give themselves and remove afterwards.
 
 The **Deploy to test** workflow creates the test environment, runs the migrations, switches the app to
 the commit's image, and checks that `/health/ready` and the login and registration pages work. It
-always destroys test afterwards. A run takes about 45 minutes, mostly creating and destroying, and
-costs a few pence.
+destroys test afterwards, unless you [ask it not to](#keep-test-running). A run takes about 45
+minutes, mostly creating and destroying, and costs a few pence.
 
 **After each merge** it runs only while you want it to. In **Settings > Secrets and variables >
 Actions > Variables**, add a repository variable called `TEST_AFTER_MERGE`:
@@ -193,6 +194,31 @@ the containers' logs before it destroys test. They're public, like the rest of t
 real secrets in test while you're investigating a problem that might show them.
 
 It doesn't check that email or hCaptcha work, so test needs only the placeholder secrets.
+
+### Keep test running
+
+To try the app yourself, start the workflow by hand and tick **Keep test running if it passes**, or:
+
+```bash
+gh workflow run deploy-to-test.yml --ref main -f keep=true
+```
+
+If everything passes, the run's summary page shows the app's address. If anything fails, test is
+destroyed as usual. The address is public, so use made-up data only.
+
+You can't register with placeholder secrets, because hCaptcha and the confirmation email don't work.
+Create a user inside the app's container instead. You need the Azure CLI, signed in as someone with
+the Owner or Contributor role. Open the app's address first, because the container stops when nobody
+is using it, then run:
+
+```bash
+az containerapp exec --name ca-vontagenta-test --resource-group rg-vontagenta-test \
+  --command "dotnet /app/VontaGenta.dll create-user"
+```
+
+It costs 4-5p an hour until you destroy it, with the `destroy` action
+[above](#create-or-destroy-an-environment). The nightly run also destroys it, and so does the next run
+of this workflow, unless that one is asked to keep it too.
 
 ## Container images
 
