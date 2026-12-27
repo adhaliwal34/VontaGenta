@@ -83,8 +83,16 @@ bash infra/pipeline/bootstrap/set-secrets.sh production
 bash infra/pipeline/bootstrap/set-secrets.sh test
 ```
 
-Production has registration on, so it needs the real AWS SES and hCaptcha secrets. For test, press
-Enter at each question to save placeholders.
+It asks for the sender address, the AWS SES sign-in and the hCaptcha keys. Registration is on in both
+environments. Production needs the real values. For test, press Enter at each question to save
+placeholders: the app runs, but nobody can register and it can't send email.
+
+The app can't start if one of the names is missing from the Key Vault. To set only some of them, add
+their names:
+
+```bash
+bash infra/pipeline/bootstrap/set-secrets.sh test from-email hcaptcha-site-key
+```
 
 ### 4. Create the GitHub environments
 
