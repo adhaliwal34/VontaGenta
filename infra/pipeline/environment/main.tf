@@ -1,4 +1,4 @@
-# One environment, created and destroyed by .github/workflows/environments.yml.
+# One environment, created and destroyed by .github/workflows/change-environment.yml.
 # Test and production differ only by name.
 
 data "azurerm_client_config" "current" {}

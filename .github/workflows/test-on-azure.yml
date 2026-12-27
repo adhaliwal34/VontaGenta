@@ -1,0 +1,141 @@
+# Creates the test environment, deploys one version of the app to it, checks
+# that it works, and always destroys the environment. deploy-to-test.yml calls
+# it, and makes sure that nothing else is using test.
+name: Test on Azure
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: Commit that the images were built from
+        type: string
+        required: true
+      web-image:
+        description: Web image, with its digest
+        type: string
+        required: true
+      migrations-image:
+        description: Migrations image, with its digest
+        type: string
+        required: true
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  create:
+    name: Create test
+    uses: ./.github/workflows/change-environment.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: test
+      action: create
+
+  deploy:
+    name: Deploy and check
+    needs: create
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: test-deploy
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/azure-sign-in
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+
+      - uses: ./.github/actions/deploy-app
+        with:
+          environment: test
+          web-image: ${{ inputs.web-image }}
+          migrations-image: ${{ inputs.migrations-image }}
+
+  # Production can require these, and deploy exactly the images that passed
+  record:
+    name: Record that it passed
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+
+    steps:
+      - name: Add a status for each image to the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+          WEB_IMAGE: ${{ inputs.web-image }}
+          MIGRATIONS_IMAGE: ${{ inputs.migrations-image }}
+        run: |
+          record() {
+            gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$COMMIT" \
+              -f state=success -f context="test/$1" -f description="${2#*@}" \
+              -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          }
+          record web "$WEB_IMAGE"
+          record migrations "$MIGRATIONS_IMAGE"
+
+  # Destroying test deletes its logs. The deploy identity can't read them, so
+  # this uses the infra one.
+  logs:
+    name: Show the containers' logs
+    needs: [create, deploy]
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: test-infra
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/azure-sign-in
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+
+      - name: Wait for the last logs to arrive
+        run: sleep 240
+
+      - name: Show the logs
+        run: |
+          workspace=$(az monitor log-analytics workspace show --resource-group rg-vontagenta-test \
+            --workspace-name log-vontagenta-test --query customerId --output tsv)
+          for table in ContainerAppSystemLogs ContainerAppConsoleLogs; do
+            echo "::group::$table"
+            jq --null-input --arg query "$table | order by TimeGenerated asc | project TimeGenerated, Log | take 500" \
+              '{query: $query}' > "$RUNNER_TEMP/query.json"
+            az rest --method post --url "https://api.loganalytics.io/v1/workspaces/$workspace/query" \
+              --resource https://api.loganalytics.io --body "@$RUNNER_TEMP/query.json" \
+              --query "tables[0].rows" --output tsv || echo "Couldn't read this table."
+            echo "::endgroup::"
+          done
+
+  # Also after a failure, or if someone cancels the run
+  destroy:
+    name: Destroy test
+    needs: [create, deploy, logs]
+    if: always()
+    uses: ./.github/workflows/change-environment.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      environment: test
+      action: destroy

@@ -1,0 +1,129 @@
+# Plans and applies a change to one environment, for the workflows that call it.
+# They must make sure that only one run at a time changes an environment.
+#
+# The GitHub environments allow only main, and production-infra needs an
+# approval for each job: first to plan, then, once the plan has been read, to
+# apply it.
+#
+# This repo and its logs are public. The saved plan can contain sensitive
+# values, so it's passed between the jobs through the private state storage,
+# never as an artifact.
+name: Change an environment
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: test or production
+        type: string
+        required: true
+      action:
+        description: create (or update) it, or destroy it and its data
+        type: string
+        required: true
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  ENVIRONMENT: ${{ inputs.environment }}
+  ACTION: ${{ inputs.action }}
+  PLAN_BLOB: plans/${{ github.run_id }}-${{ inputs.action }}.tfplan
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: ${{ inputs.environment }}-infra
+    permissions:
+      contents: read
+      id-token: write # To sign in to Azure
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/environment-terraform
+        with:
+          environment: ${{ env.ENVIRONMENT }}
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          state-storage-account: ${{ vars.STATE_STORAGE_ACCOUNT }}
+
+      - name: Plan
+        env:
+          TF_VAR_key_vault_name: ${{ vars.KEY_VAULT_NAME }}
+        run: |
+          options=()
+          if [[ "$ACTION" == destroy ]]; then
+            options+=(-destroy)
+          fi
+          terraform -chdir=infra/pipeline/environment plan -input=false \
+            -var="environment=$ENVIRONMENT" -out="$RUNNER_TEMP/tfplan" "${options[@]}"
+
+      - name: Save the plan in the state storage
+        env:
+          STATE_STORAGE_ACCOUNT: ${{ vars.STATE_STORAGE_ACCOUNT }}
+        run: |
+          az storage blob upload --auth-mode login --account-name "$STATE_STORAGE_ACCOUNT" \
+            --container-name "$ENVIRONMENT" --name "$PLAN_BLOB" --file "$RUNNER_TEMP/tfplan" \
+            --overwrite --no-progress --output none
+
+  apply:
+    name: Apply
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: ${{ inputs.environment }}-infra
+    permissions:
+      contents: read
+      id-token: write # To sign in to Azure
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/environment-terraform
+        with:
+          environment: ${{ env.ENVIRONMENT }}
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          state-storage-account: ${{ vars.STATE_STORAGE_ACCOUNT }}
+
+      # Deleted before it's used, because a plan can't be applied twice
+      - name: Fetch the plan
+        env:
+          STATE_STORAGE_ACCOUNT: ${{ vars.STATE_STORAGE_ACCOUNT }}
+        run: |
+          blob=(--auth-mode login --account-name "$STATE_STORAGE_ACCOUNT"
+            --container-name "$ENVIRONMENT" --name "$PLAN_BLOB")
+          az storage blob download "${blob[@]}" --file "$RUNNER_TEMP/tfplan" --no-progress --output none
+          az storage blob delete "${blob[@]}" --output none
+
+      # Terraform refuses the plan if the state has changed since it was made
+      - name: Apply the plan
+        run: terraform -chdir=infra/pipeline/environment apply -input=false "$RUNNER_TEMP/tfplan"
+
+      # Something that isn't in the state would go on costing money. Azure's list
+      # can be a few minutes behind, so this tries more than once.
+      - name: Check that nothing is left
+        if: env.ACTION == 'destroy'
+        run: |
+          for _ in {1..10}; do
+            left=$(az resource list --resource-group "rg-vontagenta-$ENVIRONMENT" --query "[].id" --output tsv)
+            if [[ -z "$left" ]]; then
+              echo "The resource group is empty."
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "$left"
+          echo "::error::These resources are still in the resource group. Delete them in the Azure portal."
+          exit 1

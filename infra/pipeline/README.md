@@ -3,15 +3,15 @@
 This is a commercial-style deployment from GitHub Actions to a test and a production environment
 on Azure. If you just want to try the app, use the quick start in [infra/](../README.md) instead.
 
-It's being built in stages. So far there are two parts:
+It's being built in stages. So far there are three parts:
 
 - [bootstrap](bootstrap): the one-off set-up that a person runs so that the pipeline can work.
 - [environment](environment): the Azure resources of one environment, which a workflow creates and
   destroys. Test and production use the same code, in [infra/modules/environment](../modules/environment).
 
-The workflows that deploy the app come next. Until then, a new environment has the app but not its
-database, so its pages show an error. The images they'll deploy are ready: see
-[Container images](#container-images).
+- [Deploy to test](#deploy-to-test): a workflow that tries a commit on Azure, then removes everything.
+
+The workflow that deploys to production comes next.
 
 ## How access works
 
@@ -141,9 +141,11 @@ gh workflow run environments.yml --ref main -f environment=test -f action=destro
 ```
 
 `create` also updates an environment that already exists. **`destroy` deletes the database and
-everything in it.**
+everything in it.** Neither deploys the app, so a new environment has no database yet and most of its
+pages show an error.
 
-- **Test** runs without an approval. A nightly run destroys anything left in it.
+- **Test** runs without an approval. A nightly run destroys anything left in it, and so does a run of
+  [Deploy to test](#deploy-to-test).
 - **Production** needs two approvals: one to make the plan and one to apply it. Read the plan in the
   first job's log before you give the second. Nothing destroys production automatically.
 
@@ -159,6 +161,38 @@ If a run is stopped part-way, the state can stay locked and the next run says so
 is in progress, then break the lease on `environment.tfstate` in the environment's container in the
 Azure portal. You need the Storage Blob Data Contributor role on that container, which an Owner can
 give themselves and remove afterwards.
+
+## Deploy to test
+
+The **Deploy to test** workflow creates the test environment, runs the migrations, switches the app to
+the commit's image, and checks that `/health/ready` and the login and registration pages work. It
+always destroys test afterwards. A run takes about 45 minutes, mostly creating and destroying, and
+costs a few pence.
+
+**After each merge** it runs only while you want it to. In **Settings > Secrets and variables >
+Actions > Variables**, add a repository variable called `TEST_AFTER_MERGE`:
+
+- `true`: every merge to `main` is tested, once CI has passed. A merge that changes only
+  documentation is skipped.
+- Anything else, or no variable: merges aren't tested. This is the default.
+
+**By hand** it works whatever the variable says, for the latest commit on `main` or one you choose. The
+commit must have images, so CI must have passed for it:
+
+```bash
+gh workflow run deploy-to-test.yml --ref main
+gh workflow run deploy-to-test.yml --ref main -f commit=FULL_COMMIT_ID
+```
+
+Only one run at a time uses test, including the nightly destroy. If you merge again while a run is
+waiting, GitHub cancels the waiting one and keeps the newest.
+
+If a commit passes, it gets two statuses, `test/web` and `test/migrations`. Each contains the digest
+of the image that was tested, so production can deploy exactly that image. If it fails, the run shows
+the containers' logs before it destroys test. They're public, like the rest of the log, so don't put
+real secrets in test while you're investigating a problem that might show them.
+
+It doesn't check that email or hCaptcha work, so test needs only the placeholder secrets.
 
 ## Container images
 
