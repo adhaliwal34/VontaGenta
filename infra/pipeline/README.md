@@ -171,11 +171,11 @@ destroys test afterwards, unless you [ask it not to](#keep-test-running). A run 
 minutes, mostly creating and destroying, and costs a few pence.
 
 **After each merge** it runs only while you want it to. In **Settings > Secrets and variables >
-Actions > Variables**, add a repository variable called `TEST_AFTER_MERGE`:
+Actions > Variables**, add a repository variable called `DEPLOY_TO_TEST_AFTER_MERGE`:
 
-- `true`: every merge to `main` is tested, once CI has passed. A merge that changes only
+- `true`: every merge to `main` is deployed to test, once CI has passed. A merge that changes only
   documentation is skipped.
-- Anything else, or no variable: merges aren't tested. This is the default.
+- Anything else, or no variable: merges aren't deployed. This is the default. CI still runs its own tests.
 
 **By hand** it works whatever the variable says, for the latest commit on `main` or one you choose. The
 commit must have images, so CI must have passed for it:
