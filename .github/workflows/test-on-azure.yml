@@ -1,6 +1,7 @@
 # Creates the test environment, deploys one version of the app to it, checks
-# that it works, and always destroys the environment. deploy-to-test.yml calls
-# it, and makes sure that nothing else is using test.
+# that it works, and destroys the environment. It leaves test running only if
+# it's asked to and everything passed. deploy-to-test.yml calls it, and makes
+# sure that nothing else is using test.
 name: Test on Azure
 
 on:
@@ -17,6 +18,10 @@ on:
       migrations-image:
         description: Migrations image, with its digest
         type: string
+        required: true
+      keep:
+        description: Leave test running if everything passes
+        type: boolean
         required: true
 
 permissions: {}
@@ -45,6 +50,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      address: ${{ steps.app.outputs.address }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,6 +64,7 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
 
       - uses: ./.github/actions/deploy-app
+        id: app
         with:
           environment: test
           web-image: ${{ inputs.web-image }}
@@ -86,6 +94,21 @@ jobs:
           }
           record web "$WEB_IMAGE"
           record migrations "$MIGRATIONS_IMAGE"
+
+      - name: Say that test is still running
+        if: inputs.keep
+        env:
+          ADDRESS: ${{ needs.deploy.outputs.address }}
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## Test is still running
+
+          The app is at $ADDRESS. The address is public, so use made-up data only.
+
+          - [Sign in to it]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/infra/pipeline/README.md#keep-test-running)
+          - To destroy it, run the **Azure environments** workflow with \`test\` and \`destroy\`.
+            Otherwise the nightly run does.
+          EOF
 
   # Destroying test deletes its logs. The deploy identity can't read them, so
   # this uses the infra one.
@@ -127,11 +150,12 @@ jobs:
             echo "::endgroup::"
           done
 
-  # Also after a failure, or if someone cancels the run
+  # Also after a failure, or if someone cancels the run, even if it was asked to
+  # keep test
   destroy:
     name: Destroy test
-    needs: [create, deploy, logs]
-    if: always()
+    needs: [create, deploy, record, logs]
+    if: always() && !(inputs.keep && needs.record.result == 'success')
     uses: ./.github/workflows/change-environment.yml
     permissions:
       contents: read
