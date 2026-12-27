@@ -1,0 +1,39 @@
+# The job that uses it needs `id-token: write` and the matching GitHub
+# environment.
+name: Sign in to Azure
+description: Signs in without a stored credential, and hides the subscription ID in the log.
+
+inputs:
+  client-id:
+    description: Client ID of the identity to sign in as
+    required: true
+  tenant-id:
+    description: Entra tenant ID
+    required: true
+
+outputs:
+  subscription-id:
+    description: The one subscription the identity can see
+    value: ${{ steps.subscription.outputs.id }}
+
+runs:
+  using: composite
+  steps:
+    # No subscription ID here, because GitHub logs a step's inputs. The identity
+    # can only see one subscription, so it's found and masked in the next step.
+    - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+      with:
+        client-id: ${{ inputs.client-id }}
+        tenant-id: ${{ inputs.tenant-id }}
+        allow-no-subscriptions: true
+
+    - name: Hide the subscription ID
+      id: subscription
+      shell: bash
+      run: |
+        subscription_id=$(az account show --query id --output tsv)
+        echo "::add-mask::$subscription_id"
+        # Terraform shortens long resource IDs in its progress messages, which
+        # cuts off the last part of the subscription ID
+        echo "::add-mask::${subscription_id%-*}"
+        echo "id=$subscription_id" >> "$GITHUB_OUTPUT"

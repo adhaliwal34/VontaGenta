@@ -20,29 +20,23 @@ inputs:
 runs:
   using: composite
   steps:
-    # No subscription ID here, because GitHub logs a step's inputs. The identity
-    # can only see one subscription, so it's found and masked in the next step.
-    - uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+    - uses: ./.github/actions/azure-sign-in
+      id: azure
       with:
         client-id: ${{ inputs.client-id }}
         tenant-id: ${{ inputs.tenant-id }}
-        allow-no-subscriptions: true
 
     - name: Pass the sign-in details to Terraform
       shell: bash
       env:
         CLIENT_ID: ${{ inputs.client-id }}
         TENANT_ID: ${{ inputs.tenant-id }}
+        SUBSCRIPTION_ID: ${{ steps.azure.outputs.subscription-id }}
       run: |
-        subscription_id=$(az account show --query id --output tsv)
-        echo "::add-mask::$subscription_id"
-        # Terraform shortens long resource IDs in its progress messages, which
-        # cuts off the last part of the subscription ID
-        echo "::add-mask::${subscription_id%-*}"
         {
           echo "ARM_CLIENT_ID=$CLIENT_ID"
           echo "ARM_TENANT_ID=$TENANT_ID"
-          echo "ARM_SUBSCRIPTION_ID=$subscription_id"
+          echo "ARM_SUBSCRIPTION_ID=$SUBSCRIPTION_ID"
           echo "ARM_USE_OIDC=true"
         } >> "$GITHUB_ENV"
 
