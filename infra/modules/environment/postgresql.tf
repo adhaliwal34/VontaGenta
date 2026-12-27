@@ -47,4 +47,11 @@ resource "azurerm_postgresql_flexible_server_active_directory_administrator" "ma
   object_id           = var.migrations_identity.principal_id
   principal_name      = var.migrations_identity.name
   principal_type      = "ServicePrincipal"
+
+  # Once the migrations have run, this identity owns the database, and Azure
+  # refuses to remove an administrator that owns something. Destroying the
+  # environment leaves it alone, and it goes when the server is deleted.
+  lifecycle {
+    destroy = false
+  }
 }
