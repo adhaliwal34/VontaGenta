@@ -1,7 +1,8 @@
 # Decides whether to try a commit on Azure, then test-on-azure.yml does it.
 #
-# After a merge it only runs if the repo variable TEST_AFTER_MERGE is "true". It
-# can be started by hand whether that's on or off. See infra/pipeline/README.md.
+# After a merge it only runs if the repo variable DEPLOY_TO_TEST_AFTER_MERGE is
+# "true". It can be started by hand whether that's on or off. See
+# infra/pipeline/README.md.
 name: Deploy to test
 
 run-name: Deploy ${{ inputs.commit || github.event.workflow_run.head_sha || github.sha }} to test
@@ -28,7 +29,7 @@ defaults:
     shell: bash
 
 jobs:
-  # Outside the concurrency group below, so a merge that isn't tested doesn't
+  # Outside the concurrency group below, so a merge that isn't deployed doesn't
   # replace one that's waiting its turn
   choose:
     name: Choose what to test
@@ -36,7 +37,7 @@ jobs:
     # have a branch called main, so it only accepts a push to this repo
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (vars.TEST_AFTER_MERGE == 'true' &&
+      (vars.DEPLOY_TO_TEST_AFTER_MERGE == 'true' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
