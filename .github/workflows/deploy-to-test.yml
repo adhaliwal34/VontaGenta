@@ -21,6 +21,10 @@ on:
         description: Keep test running if it passes
         type: boolean
         default: false
+      rehearse-failure:
+        description: Rehearse a failed deployment. The run fails on purpose
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -121,4 +125,6 @@ jobs:
       commit: ${{ needs.choose.outputs.commit }}
       web-image: ${{ needs.choose.outputs.web-image }}
       migrations-image: ${{ needs.choose.outputs.migrations-image }}
-      keep: ${{ inputs.keep || false }} # After a merge there are no inputs
+      # After a merge there are no inputs
+      keep: ${{ inputs.keep || false }}
+      rehearse-failure: ${{ inputs.rehearse-failure || false }}
