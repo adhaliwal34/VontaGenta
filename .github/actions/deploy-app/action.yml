@@ -1,0 +1,91 @@
+# Releases one version of the app to an environment that exists already. Sign in
+# as the environment's deploy identity first.
+#
+# The migrations run before the app is updated, so if they fail the old version
+# keeps running. They must work with that version too (see CLAUDE.md).
+name: Deploy the app
+description: Runs the migrations, switches the web app to a new image and checks that it works.
+
+inputs:
+  environment:
+    description: test or production
+    required: true
+  web-image:
+    description: Web image, with its digest
+    required: true
+  migrations-image:
+    description: Migrations image, with its digest
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Run the migrations
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        IMAGE: ${{ inputs.migrations-image }}
+      run: |
+        job=(--name "caj-vontagenta-$ENVIRONMENT" --resource-group "rg-vontagenta-$ENVIRONMENT")
+        az containerapp job update "${job[@]}" --image "$IMAGE" --output none
+        execution=$(az containerapp job start "${job[@]}" --query name --output tsv)
+        echo "Started $execution"
+
+        # Azure stops the job after 10 minutes
+        for _ in {1..75}; do
+          status=$(az containerapp job execution show "${job[@]}" \
+            --job-execution-name "$execution" --query properties.status --output tsv)
+          case "$status" in
+            Succeeded)
+              echo "The migrations have run."
+              exit 0
+              ;;
+            Failed | Stopped | Degraded)
+              break
+              ;;
+          esac
+          sleep 10
+        done
+        echo "::error::The migrations didn't finish. Status: ${status:-unknown}"
+        exit 1
+
+    - name: Update the app
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        IMAGE: ${{ inputs.web-image }}
+      run: |
+        app=(--name "ca-vontagenta-$ENVIRONMENT" --resource-group "rg-vontagenta-$ENVIRONMENT")
+        az containerapp update "${app[@]}" --image "$IMAGE" --output none
+
+        # The old version keeps getting the visitors until the new one is ready,
+        # so checking the site before then would test the wrong one
+        for _ in {1..30}; do
+          revision=$(az containerapp show "${app[@]}" --query properties.latestReadyRevisionName --output tsv)
+          if [[ -n "$revision" ]]; then
+            running=$(az containerapp revision show "${app[@]}" --revision "$revision" \
+              --query "properties.template.containers[0].image" --output tsv)
+            if [[ "$running" == "$IMAGE" ]]; then
+              echo "$revision is ready."
+              exit 0
+            fi
+          fi
+          sleep 10
+        done
+        echo "::error::The new version didn't start."
+        exit 1
+
+    # The registration page also shows that the hCaptcha site key was read
+    - name: Check the app
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+      run: |
+        host=$(az containerapp show --name "ca-vontagenta-$ENVIRONMENT" \
+          --resource-group "rg-vontagenta-$ENVIRONMENT" \
+          --query properties.configuration.ingress.fqdn --output tsv)
+        for path in /health/ready /Identity/Account/Login /Identity/Account/Register; do
+          curl --fail --silent --show-error --output /dev/null --max-time 30 \
+            --retry 10 --retry-delay 5 --retry-all-errors "https://$host$path"
+          echo "$path works"
+        done

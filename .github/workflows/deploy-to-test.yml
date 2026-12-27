@@ -1,0 +1,117 @@
+# Decides whether to try a commit on Azure, then test-on-azure.yml does it.
+#
+# After a merge it only runs if the repo variable TEST_AFTER_MERGE is "true". It
+# can be started by hand whether that's on or off. See infra/pipeline/README.md.
+name: Deploy to test
+
+run-name: Deploy ${{ inputs.commit || github.event.workflow_run.head_sha || github.sha }} to test
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full ID of a commit on main. Leave empty for the latest
+        type: string
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Outside the concurrency group below, so a merge that isn't tested doesn't
+  # replace one that's waiting its turn
+  choose:
+    name: Choose what to test
+    # This runs with access to Azure, and a pull request from a fork can also
+    # have a branch called main, so it only accepts a push to this repo
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (vars.TEST_AFTER_MERGE == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      wanted: ${{ steps.changes.outputs.wanted }}
+      commit: ${{ steps.commit.outputs.id }}
+      web-image: ${{ steps.images.outputs.web }}
+      migrations-image: ${{ steps.images.outputs.migrations }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          fetch-depth: 0
+
+      - name: Check that the commit is on main
+        id: commit
+        env:
+          COMMIT: ${{ inputs.commit || github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          if [[ ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$COMMIT" HEAD; then
+            echo "::error::That isn't the full ID of a commit on main."
+            exit 1
+          fi
+          echo "id=$COMMIT" >> "$GITHUB_OUTPUT"
+
+      # Compared with the first parent, which is main before the merge
+      - name: Skip a merge that only changed documentation
+        id: changes
+        env:
+          COMMIT: ${{ steps.commit.outputs.id }}
+        run: |
+          wanted=true
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]] &&
+            git diff --quiet "$COMMIT^1" "$COMMIT" -- . ':(exclude)*.md' ':(exclude)LICENSE' ':(exclude)NOTICE'; then
+            wanted=false
+            echo "Only documentation changed, so there's nothing to test."
+          fi
+          echo "wanted=$wanted" >> "$GITHUB_OUTPUT"
+
+      # CI publishes the images once every check has passed. A tag can be moved
+      # to another image, so from here on they're known by their digests.
+      - name: Find the commit's images
+        id: images
+        if: steps.changes.outputs.wanted == 'true'
+        env:
+          COMMIT: ${{ steps.commit.outputs.id }}
+        run: |
+          for image in web migrations; do
+            name="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vontagenta-$image"
+            if ! digest=$(docker buildx imagetools inspect "$name:$COMMIT" --format '{{.Manifest.Digest}}'); then
+              echo "::error::CI hasn't published a $image image for this commit."
+              exit 1
+            fi
+            echo "$image=$name@$digest" | tee -a "$GITHUB_OUTPUT"
+          done
+
+  # The group is the one that environments.yml uses, and covers everything from
+  # creating test to destroying it. So neither the nightly destroy nor another
+  # run can interfere. If several runs are waiting, GitHub keeps the newest.
+  test:
+    name: Test
+    needs: choose
+    if: needs.choose.outputs.wanted == 'true'
+    concurrency:
+      group: environment-test
+      cancel-in-progress: false
+    uses: ./.github/workflows/test-on-azure.yml
+    permissions:
+      contents: read
+      id-token: write # To sign in to Azure
+      statuses: write # To record that the commit passed
+    with:
+      commit: ${{ needs.choose.outputs.commit }}
+      web-image: ${{ needs.choose.outputs.web-image }}
+      migrations-image: ${{ needs.choose.outputs.migrations-image }}

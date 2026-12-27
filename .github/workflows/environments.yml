@@ -25,7 +25,8 @@ on:
 permissions: {}
 
 # One run at a time for each environment, from its plan to the end of its apply.
-# A cancelled apply could leave resources that aren't in the state.
+# A cancelled apply could leave resources that aren't in the state. A run of
+# deploy-to-test.yml counts too.
 concurrency:
   group: environment-${{ inputs.environment || 'test' }}
   cancel-in-progress: false
