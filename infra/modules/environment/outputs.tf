@@ -2,6 +2,10 @@ output "container_app_environment_id" {
   value = azurerm_container_app_environment.main.id
 }
 
+output "app_url" {
+  value = "https://${one(azurerm_container_app.web.ingress).fqdn}"
+}
+
 output "postgresql_host" {
   value = azurerm_postgresql_flexible_server.main.fqdn
 }

@@ -9,8 +9,9 @@ It's being built in stages. So far there are two parts:
 - [environment](environment): the Azure resources of one environment, which a workflow creates and
   destroys. Test and production use the same code, in [infra/modules/environment](../modules/environment).
 
-The workflows that deploy the app come next, so for now an environment is empty. The images they'll
-deploy are ready: see [Container images](#container-images).
+The workflows that deploy the app come next. Until then, a new environment has the app but not its
+database, so its pages show an error. The images they'll deploy are ready: see
+[Container images](#container-images).
 
 ## How access works
 
@@ -28,14 +29,14 @@ deploy are ready: see [Container images](#container-images).
 | --- | --- | --- |
 | `github-<env>-infra` | Workflow that creates and destroys the environment | Contributor on the environment's resource group, read and write its own Terraform state, attach the two identities below to containers |
 | `github-<env>-deploy` | Workflow that releases the app | Manage Container Apps and jobs in the environment's resource group |
-| `<env>-app` | The web app | Read the email and hCaptcha secrets |
+| `<env>-app` | The web app | Read the email and hCaptcha settings in Key Vault |
 | `<env>-migrations` | The migrations job | Administers PostgreSQL and will own the database schema. No Azure roles |
 
 People can be given two read-only roles: cost viewer (costs of the whole subscription) and
 troubleshooter (the resources of both environments).
 
-One limit to know about: an infra identity can't read secrets or grant roles itself, but it can run
-a container as the app or migrations identity. Someone who controls it could reach that
+One limit to know about: neither GitHub identity can grant roles, but both can choose what runs in the
+containers, which have the app and migrations identities. Someone who controls one could reach that
 environment's secrets and database that way. This is why production needs an approval, and why only
 `main` can use the GitHub environments.
 
@@ -94,6 +95,9 @@ their names:
 bash infra/pipeline/bootstrap/set-secrets.sh test from-email hcaptcha-site-key
 ```
 
+SES passwords work in one region only. If yours isn't `us-east-1`, change `ses_smtp_endpoint` in
+[variables.tf](../modules/environment/variables.tf).
+
 ### 4. Create the GitHub environments
 
 In the repo's **Settings > Environments**, create `test-infra`, `test-deploy`, `production-infra` and
@@ -117,8 +121,12 @@ For the two production environments, also turn on **Required reviewers** and add
   and let it reach only Entra ID (for sign-in) and Azure Storage (for its backups).
 - **PostgreSQL 18** on the smallest size, B1ms. The environment's migrations identity is the
   administrator. There's no password to leak, because password sign-in is off.
-- **A Container Apps environment**, where the app and the migrations job will run. Azure keeps its
-  load balancer and public IP addresses in an extra resource group, `ME_...`.
+- **A Container Apps environment**, where the app and the migrations job run. Azure keeps its load
+  balancer and public IP addresses in an extra resource group, `ME_...`.
+- **The web app**, on a public HTTPS address. It stops when nobody is using it, so the first visit
+  takes longer. Terraform sets everything except the image, which the deployments choose. A new
+  environment starts with an early version of the app, because it can start without a database.
+- **The migrations job**, which sets up the database. It only runs when a deployment starts it.
 - **A Log Analytics workspace** for the containers' logs, with a daily cap to limit the cost. It
   refuses shared keys, so reading the logs needs an Azure role.
 
@@ -185,8 +193,8 @@ that, or you'd lose the record of what they contain. Deleted Key Vaults stay rec
 
 `terraform test` uses a mock provider, so it needs no Azure sign-in and creates nothing. CI runs it on
 every pull request. The bootstrap's tests check who is trusted and which roles each identity gets.
-The environment's check that PostgreSQL has no public access or passwords, its network rules, and who
-administers it.
+The environment's check that PostgreSQL has no public access or passwords, its network rules, who
+administers it, and which identity, settings and secrets each container gets.
 
 Run the bootstrap's before you create `backend.tf`, or in a separate clone.
 

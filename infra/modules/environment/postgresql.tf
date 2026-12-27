@@ -44,7 +44,7 @@ resource "azurerm_postgresql_flexible_server_active_directory_administrator" "ma
   server_name         = azurerm_postgresql_flexible_server.main.name
   resource_group_name = var.resource_group_name
   tenant_id           = var.tenant_id
-  object_id           = var.postgresql_administrator.principal_id
-  principal_name      = var.postgresql_administrator.name
+  object_id           = var.migrations_identity.principal_id
+  principal_name      = var.migrations_identity.name
   principal_type      = "ServicePrincipal"
 }

@@ -3,8 +3,8 @@ variable "name" {
   type        = string
 
   validation {
-    condition     = can(regex("^[a-z][a-z0-9-]{1,38}[a-z0-9]$", var.name))
-    error_message = "name must be 3-40 lowercase letters, digits or hyphens, and start with a letter."
+    condition     = can(regex("^[a-z][a-z0-9-]{1,26}[a-z0-9]$", var.name))
+    error_message = "name must be 3-28 lowercase letters, digits or hyphens, and start with a letter. Container names have a limit of 32."
   }
 }
 
@@ -23,12 +23,39 @@ variable "tenant_id" {
   type        = string
 }
 
-variable "postgresql_administrator" {
-  description = "Managed identity that administers PostgreSQL. The name is also its PostgreSQL user name."
+variable "app_identity" {
+  description = "Managed identity that the web app runs as. It must be able to read the Key Vault's secrets."
   type = object({
-    name         = string
+    id           = string
+    client_id    = string
     principal_id = string
   })
+}
+
+variable "migrations_identity" {
+  description = "Managed identity that the migrations run as. It administers PostgreSQL, and the name is also its PostgreSQL user name."
+  type = object({
+    id           = string
+    name         = string
+    client_id    = string
+    principal_id = string
+  })
+}
+
+variable "key_vault_name" {
+  description = "Key Vault that holds the email and hCaptcha settings."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-zA-Z][a-zA-Z0-9-]{1,22}[a-zA-Z0-9]$", var.key_vault_name))
+    error_message = "key_vault_name must be the name of a Key Vault, without .vault.azure.net."
+  }
+}
+
+variable "ses_smtp_endpoint" {
+  description = "AWS SES SMTP server. It must be in the region that the SMTP password was made for."
+  type        = string
+  default     = "email-smtp.us-east-1.amazonaws.com"
 }
 
 variable "log_daily_cap_gb" {
