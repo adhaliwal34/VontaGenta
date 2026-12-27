@@ -70,6 +70,8 @@ jobs:
           state-storage-account: ${{ vars.STATE_STORAGE_ACCOUNT }}
 
       - name: Plan
+        env:
+          TF_VAR_key_vault_name: ${{ vars.KEY_VAULT_NAME }}
         run: |
           options=()
           if [[ "$ACTION" == destroy ]]; then

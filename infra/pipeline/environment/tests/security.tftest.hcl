@@ -1,4 +1,5 @@
-# Checks who can reach the database and how they sign in. Uses a mock provider,
+# Checks who can reach the database, how they sign in, and which identity and
+# secrets each container gets. Uses a mock provider,
 # so it doesn't sign in to Azure or create anything.
 
 mock_provider "azurerm" {
@@ -7,7 +8,11 @@ mock_provider "azurerm" {
   }
 
   mock_data "azurerm_user_assigned_identity" {
-    defaults = { principal_id = "00000000-0000-0000-0000-000000000002" }
+    defaults = {
+      id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/identity"
+      client_id    = "00000000-0000-0000-0000-000000000003"
+      principal_id = "00000000-0000-0000-0000-000000000002"
+    }
   }
 
   # The provider checks the format of the IDs it's given, and mocked ones are
@@ -79,8 +84,16 @@ variables {
   resource_group_name = "rg-vontagenta-test"
   location            = "uksouth"
   tenant_id           = "00000000-0000-0000-0000-000000000001"
-  postgresql_administrator = {
+  key_vault_name      = "kv-test"
+  app_identity = {
+    id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/app"
+    client_id    = "app-client"
+    principal_id = "app-principal"
+  }
+  migrations_identity = {
+    id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/migrations"
     name         = "migrations"
+    client_id    = "migrations-client"
     principal_id = "00000000-0000-0000-0000-000000000002"
   }
 }
@@ -109,8 +122,8 @@ run "module" {
 
   assert {
     condition = (
-      azurerm_postgresql_flexible_server_active_directory_administrator.main.object_id == var.postgresql_administrator.principal_id &&
-      azurerm_postgresql_flexible_server_active_directory_administrator.main.principal_name == var.postgresql_administrator.name
+      azurerm_postgresql_flexible_server_active_directory_administrator.main.object_id == var.migrations_identity.principal_id &&
+      azurerm_postgresql_flexible_server_active_directory_administrator.main.principal_name == var.migrations_identity.name
     )
     error_message = "The administrator must be the identity the module was given."
   }
@@ -168,11 +181,84 @@ run "module" {
     )
     error_message = "The log workspace must refuse shared keys and have a daily cap."
   }
+
+  assert {
+    condition = (
+      one(azurerm_container_app.web.identity).identity_ids == toset([var.app_identity.id]) &&
+      one(azurerm_container_app_job.migrations.identity).identity_ids == toset([var.migrations_identity.id])
+    )
+    error_message = "The app and the migrations must each have only their own identity."
+  }
+
+  # Every setting, so a new one that should be a secret gets noticed
+  assert {
+    condition = {
+      for env in one(one(azurerm_container_app.web.template).container).env :
+      env.name => env.secret_name != null && env.secret_name != "" ? "secret ${env.secret_name}" : env.value
+      } == {
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED     = "true"
+      AWS__SES_SMTP_ENDPOINT                  = "email-smtp.us-east-1.amazonaws.com"
+      AWS__SES_SMTP_PASSWORD                  = "secret ses-smtp-password"
+      AWS__SES_SMTP_PORT                      = "587"
+      AWS__SES_SMTP_USERNAME                  = "secret ses-smtp-username"
+      ConnectionStrings__ApplicationDbContext = "Host=${azurerm_postgresql_flexible_server.main.fqdn};Database=vonta_genta_db;SSL Mode=VerifyFull;GSS Encryption Mode=Disable;Username=vonta_genta_app_user"
+      Database__ManagedIdentityClientId       = "app-client"
+      Emails__FromEmail                       = "secret from-email"
+      Hcaptcha__Secret                        = "secret hcaptcha-secret"
+      Hcaptcha__SiteKey                       = "secret hcaptcha-site-key"
+      RegistrationEnabled                     = "true"
+      Serilog__MinimumLevel                   = "Warning"
+      Serilog__Using__0                       = "Serilog.Sinks.Console"
+      Serilog__WriteTo__0__Name               = "Console"
+    }
+    error_message = "The app's settings have changed. If that's intended, update this list."
+  }
+
+  assert {
+    condition = {
+      for secret in azurerm_container_app.web.secret :
+      secret.name => "${secret.key_vault_secret_id} as ${basename(secret.identity)}"
+      } == {
+      for name in ["from-email", "hcaptcha-secret", "hcaptcha-site-key", "ses-smtp-password", "ses-smtp-username"] :
+      name => "https://kv-test.vault.azure.net/secrets/${name} as app"
+    }
+    error_message = "The app must read every secret from the Key Vault, as its own identity."
+  }
+
+  assert {
+    condition = {
+      for env in one(one(azurerm_container_app_job.migrations.template).container).env : env.name => env.value
+      } == {
+      VONTA_MIGRATIONS_CONNECTION_STRING = "Host=${azurerm_postgresql_flexible_server.main.fqdn};Database=vonta_genta_db;SSL Mode=VerifyFull;GSS Encryption Mode=Disable;Username=migrations"
+      VONTA_MIGRATIONS_CLIENT_ID         = "migrations-client"
+      VONTA_MIGRATIONS_APP_OBJECT_ID     = "app-principal"
+    }
+    error_message = "The migrations must sign in as the administrator, and set up the app's role for the app's identity."
+  }
+
+  assert {
+    condition = (
+      !one(azurerm_container_app.web.ingress).allow_insecure_connections &&
+      one(azurerm_container_app.web.ingress).target_port == 8080
+    )
+    error_message = "The app must be served over HTTPS only."
+  }
+
+  # A tag could be moved to a different image
+  assert {
+    condition = alltrue([
+      for image in [
+        one(one(azurerm_container_app.web.template).container).image,
+        one(one(azurerm_container_app_job.migrations.template).container).image,
+      ] : can(regex("^ghcr\\.io/adhaliwal34/vontagenta-(web|migrations)@sha256:[0-9a-f]{64}$", image))
+    ])
+    error_message = "The first images must be this repo's own, fixed by digest."
+  }
 }
 
 # --- The pipeline's environments ---------------------------------------------
 
-run "test_uses_its_own_group_and_identity" {
+run "test_uses_its_own_group_and_identities" {
   variables {
     name        = "vontagenta"
     environment = "test"
@@ -182,14 +268,16 @@ run "test_uses_its_own_group_and_identity" {
   assert {
     condition = (
       data.azurerm_resource_group.environment.name == "rg-vontagenta-test" &&
+      data.azurerm_user_assigned_identity.app.resource_group_name == "rg-vontagenta-pipeline" &&
       data.azurerm_user_assigned_identity.migrations.resource_group_name == "rg-vontagenta-pipeline" &&
+      data.azurerm_user_assigned_identity.app.name == "id-vontagenta-test-app" &&
       module.environment.postgresql_administrator == "id-vontagenta-test-migrations"
     )
-    error_message = "Test must use its own group, with its migrations identity as the administrator."
+    error_message = "Test must use its own group and identities, with the migrations identity as the administrator."
   }
 }
 
-run "production_uses_its_own_group_and_identity" {
+run "production_uses_its_own_group_and_identities" {
   variables {
     name        = "vontagenta"
     environment = "production"
@@ -198,10 +286,12 @@ run "production_uses_its_own_group_and_identity" {
   assert {
     condition = (
       data.azurerm_resource_group.environment.name == "rg-vontagenta-production" &&
+      data.azurerm_user_assigned_identity.app.resource_group_name == "rg-vontagenta-pipeline" &&
       data.azurerm_user_assigned_identity.migrations.resource_group_name == "rg-vontagenta-pipeline" &&
+      data.azurerm_user_assigned_identity.app.name == "id-vontagenta-production-app" &&
       module.environment.postgresql_administrator == "id-vontagenta-production-migrations"
     )
-    error_message = "Production must use its own group, with its migrations identity as the administrator."
+    error_message = "Production must use its own group and identities, with the migrations identity as the administrator."
   }
 }
 

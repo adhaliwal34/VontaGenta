@@ -13,8 +13,7 @@ resource "azurerm_log_analytics_workspace" "main" {
   tags = var.tags
 }
 
-# The environment only. The web app and the migrations job are deployed into it
-# separately. It can have public apps, but nothing is public until one is added.
+# Where the web app and the migrations job in app.tf run.
 #
 # Azure puts its load balancer and public IP addresses in a resource group of
 # its own, named ME_..., and deletes that group with the environment.

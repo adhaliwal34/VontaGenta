@@ -1,20 +1,39 @@
 #!/usr/bin/env bash
-# Asks for the email and hCaptcha secrets and saves them in an environment's Key
-# Vault. Run it again to change them. What you type isn't shown.
+# Asks for the email and hCaptcha settings and saves them in an environment's Key
+# Vault. What you type isn't shown. The sender address and the site key aren't
+# secret, but Terraform plans are printed in public logs, and this keeps each
+# service's settings together.
 #
-#   bash infra/pipeline/bootstrap/set-secrets.sh test|production
+#   bash infra/pipeline/bootstrap/set-secrets.sh test|production [NAME...]
+#
+# To change only some of them, add their names. The others stay as they are.
 #
 # Needs: terraform (bootstrap already applied), az (logged in as whoever applied it).
 set -euo pipefail
+
+all_names=(from-email ses-smtp-username ses-smtp-password hcaptcha-site-key hcaptcha-secret)
 
 environment="${1:-}"
 case "$environment" in
   test | production) ;;
   *)
-    echo "Usage: set-secrets.sh test|production" >&2
+    echo "Usage: set-secrets.sh test|production [NAME...]" >&2
     exit 1
     ;;
 esac
+shift
+
+names=("$@")
+if [[ $# -eq 0 ]]; then
+  names=("${all_names[@]}")
+fi
+for name in "${names[@]}"; do
+  # The app wouldn't read a secret with any other name
+  if [[ " ${all_names[*]} " != *" $name "* ]]; then
+    echo "Unknown name: $name. Choose from: ${all_names[*]}" >&2
+    exit 1
+  fi
+done
 
 tf_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -35,7 +54,7 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 
 echo "Saving to $vault. Press Enter to use the placeholder \"not-configured\"."
-for name in ses-smtp-username ses-smtp-password hcaptcha-secret; do
+for name in "${names[@]}"; do
   read -rsp "$name: " value
   echo
   printf '%s' "${value:-not-configured}" >"$value_file"
