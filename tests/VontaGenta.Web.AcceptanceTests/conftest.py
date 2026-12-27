@@ -1,3 +1,4 @@
+import os
 from datetime import datetime
 
 import pytest
@@ -118,8 +119,13 @@ def start_browser(browser_name, headed):
         options = webdriver.ChromeOptions()
         add_chromium_window_arguments(options, headed)
         options.add_argument("--allow-running-insecure-content")
+        # Chrome's sandbox doesn't work as root, for example in a container
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            options.add_argument("--no-sandbox")
         options.accept_insecure_certs = True
-        return webdriver.Chrome(service=ChromeService(ChromeDriverManager().install()), options=options)
+        # Selenium's own variable for a driver that's already installed
+        driver_path = os.environ.get("SE_CHROMEDRIVER") or ChromeDriverManager().install()
+        return webdriver.Chrome(service=ChromeService(driver_path), options=options)
 
     if browser_name == "firefox":
         options = webdriver.FirefoxOptions()
