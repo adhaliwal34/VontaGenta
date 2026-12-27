@@ -156,8 +156,8 @@ publishes them to GitHub's registry, tagged with the commit:
 They're public, so Azure needs no registry password. They contain no settings or secrets, have no shell,
 and don't run as root.
 
-GitHub makes a new package private. After the first publish, open each one from your profile's
-**Packages** tab, then **Package settings** > **Change visibility** > **Public**. This can't be undone.
+A package first published by a workflow gets the visibility of its repo, so these were public from the
+start. In a private copy of this repo they'd be private, and Azure couldn't pull them without a password.
 
 Nobody can reach PostgreSQL from outside the private network, so the migrations image also sets up a new
 server. It creates the database, which its own identity owns, and a role with limited rights that only
