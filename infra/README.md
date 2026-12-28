@@ -5,7 +5,8 @@ the project. You don't build anything: it runs the container images that
 [CI](../.github/workflows/ci.yml) publishes.
 
 Allow about 20 minutes, mostly waiting for Azure. Removing it takes about 30, which you can
-leave running. It costs 4-5p an hour while it exists.
+leave running in the background. It costs 4-5p an hour while it exists. Remember to treat
+this version as short-lived as it is not hardened for production.
 
 The project's own test and production environments are created by the
 [deployment pipeline](pipeline/README.md) instead. They use the same
