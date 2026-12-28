@@ -1,35 +1,25 @@
+output "app_url" {
+  value = module.environment.app_url
+}
+
 output "resource_group_name" {
   value = azurerm_resource_group.main.name
 }
 
-output "webapp_name" {
-  value = azurerm_linux_web_app.main.name
-}
+# Each command is on one line, so it works in any shell.
+output "next_steps" {
+  description = "Commands that set up the database and add a user."
+  value       = <<-EOT
+    1. Set up the database:
+    az containerapp job start --name ${module.environment.migrations_job_name} --resource-group ${azurerm_resource_group.main.name}
 
-output "webapp_url" {
-  value = "https://${azurerm_linux_web_app.main.default_hostname}"
-}
+    2. Check that it worked. Repeat this until it says Succeeded:
+    az containerapp job execution list --name ${module.environment.migrations_job_name} --resource-group ${azurerm_resource_group.main.name} --query "[].properties.status" --output tsv
 
-output "key_vault_name" {
-  value = azurerm_key_vault.main.name
-}
+    3. Open the app. The first visit is slow:
+    ${module.environment.app_url}
 
-output "postgres_host" {
-  value = azurerm_postgresql_flexible_server.main.fqdn
-}
-
-output "postgres_admin_login" {
-  value = var.postgres_admin_login
-}
-
-output "database_name" {
-  value = local.db_name
-}
-
-output "db_owner_user" {
-  value = local.db_owner_user
-}
-
-output "db_app_user" {
-  value = local.db_app_user
+    4. Create a user, while the app is running:
+    az containerapp exec --name ${module.environment.web_app_name} --resource-group ${azurerm_resource_group.main.name} --command "dotnet /app/VontaGenta.dll create-user"
+  EOT
 }
