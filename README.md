@@ -162,9 +162,9 @@ The same command runs the database tests in [tests/VontaGenta.DbTests](tests/Von
 
 ## Deploying to Azure
 
-Terraform for App Service, PostgreSQL Flexible Server and Key Vault, plus
-scripts to set up the database and deploy from your machine, are in
-[infra/](infra/README.md).
+To try the app in your own Azure subscription, follow [infra/](infra/README.md). It uses Terraform to
+create a temporary copy on Azure Container Apps, with a private PostgreSQL database, and runs the
+images that CI publishes. You need only Terraform and the Azure CLI.
 
 A separate deployment pipeline, with GitHub Actions, test and production environments and no stored
 Azure credentials, is being built in [infra/pipeline/](infra/pipeline/README.md).

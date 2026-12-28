@@ -7,7 +7,8 @@ It has four parts:
 
 - [bootstrap](bootstrap): the one-off set-up that a person runs so that the pipeline can work.
 - [environment](environment): the Azure resources of one environment, which a workflow creates and
-  destroys. Test and production use the same code, in [infra/modules/environment](../modules/environment).
+  destroys. Test and production use the same code, in [infra/modules/environment](../modules/environment),
+  and so does the quick start.
 - [Deploy to test](#deploy-to-test): a workflow that tries a commit on Azure, then normally
   removes everything.
 - [Deploy to production](#deploy-to-production): a workflow that deploys a commit to Azure's production
@@ -188,7 +189,8 @@ Only one run at a time uses test, including the nightly destroy. If you merge ag
 waiting, GitHub cancels the waiting one and keeps the newest.
 
 If a commit passes, it gets two statuses, `test/web` and `test/migrations`. Each contains the digest
-of the image that was tested, so production can deploy exactly that image. If it fails, the run shows
+of the image that was tested, so production can deploy exactly that image. The run's summary also has
+the lines that make new environments, and the quick start, begin with those images. If it fails, the run shows
 the containers' logs before it destroys test. They're public, like the rest of the log, so don't put
 real secrets in test while you're investigating a problem that might show them.
 
