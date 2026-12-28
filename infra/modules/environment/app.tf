@@ -1,10 +1,12 @@
 # The web app and the migrations job. Terraform creates them and owns their
-# settings. The deployment workflow only changes which image they run.
+# settings. In test and production, the deployments choose which image they run.
 
 locals {
-  # Only what a new environment starts with, until the first deployment. The app
-  # can start before the migrations have created its database. The job doesn't
-  # run until something starts it. These passed Deploy to test, as commit efb1e38.
+  # What a new environment starts with. Test and production run these until their
+  # first deployment, and a reviewer's environment always does. The app can start
+  # before the migrations have created its database. The job doesn't run until
+  # something starts it. These passed Deploy to test, as commit efb1e38. The
+  # summary of each run that passes has the lines to update them.
   first_images = {
     web        = "ghcr.io/adhaliwal34/vontagenta-web@sha256:4db680007a3d0f6cf98ac7d6af1a8f8c1727e14913ddfadf44fa19020f9f0ad5"
     migrations = "ghcr.io/adhaliwal34/vontagenta-migrations@sha256:e3d8fd952d4a0e7bfd6bbe26ce9288be26dbc98da69a1783b3043b4ea525ba69"
