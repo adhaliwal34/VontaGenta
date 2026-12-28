@@ -256,6 +256,50 @@ run "module" {
   }
 }
 
+run "registration_off_needs_no_secrets" {
+  module {
+    source = "../../modules/environment"
+  }
+
+  variables {
+    registration_enabled = false
+    key_vault_name       = null
+  }
+
+  assert {
+    condition = (
+      length(azurerm_container_app.web.secret) == 0 &&
+      alltrue([
+        for env in one(one(azurerm_container_app.web.template).container).env :
+        env.secret_name == null || env.secret_name == ""
+      ])
+    )
+    error_message = "With registration off, the app must not need any secrets."
+  }
+
+  assert {
+    condition = one([
+      for env in one(one(azurerm_container_app.web.template).container).env : env.value if env.name == "RegistrationEnabled"
+    ]) == "false"
+    error_message = "The app must be told that registration is off."
+  }
+}
+
+run "registration_needs_a_key_vault" {
+  command = plan
+
+  module {
+    source = "../../modules/environment"
+  }
+
+  variables {
+    registration_enabled = true
+    key_vault_name       = null
+  }
+
+  expect_failures = [var.key_vault_name]
+}
+
 # --- The pipeline's environments ---------------------------------------------
 
 run "test_uses_its_own_group_and_identities" {

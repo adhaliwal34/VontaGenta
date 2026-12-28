@@ -21,14 +21,15 @@ locals {
   ])
 
   # Settings that come from Key Vault, and the names of their secrets there.
-  # set-secrets.sh saves them. The app can't start if one is missing.
-  app_secrets = {
+  # The app can't start if one is missing. It only needs them for registration
+  # and sending email, so there are none if registration is off.
+  app_secrets = var.registration_enabled ? {
     AWS__SES_SMTP_USERNAME = "ses-smtp-username"
     AWS__SES_SMTP_PASSWORD = "ses-smtp-password"
     Emails__FromEmail      = "from-email"
     Hcaptcha__SiteKey      = "hcaptcha-site-key"
     Hcaptcha__Secret       = "hcaptcha-secret"
-  }
+  } : {}
 
   app_settings = {
     ConnectionStrings__ApplicationDbContext = "${local.database_connection};Username=vonta_genta_app_user"
@@ -37,7 +38,7 @@ locals {
     # Azure handles HTTPS and passes on the visitor's address and protocol
     ASPNETCORE_FORWARDEDHEADERS_ENABLED = "true"
 
-    RegistrationEnabled    = "true"
+    RegistrationEnabled    = tostring(var.registration_enabled)
     AWS__SES_SMTP_ENDPOINT = var.ses_smtp_endpoint
     AWS__SES_SMTP_PORT     = "587"
 

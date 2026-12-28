@@ -42,13 +42,25 @@ variable "migrations_identity" {
   })
 }
 
+variable "registration_enabled" {
+  description = "Whether visitors can register. If not, the app needs no Key Vault, and it can't send email."
+  type        = bool
+  default     = true
+}
+
 variable "key_vault_name" {
-  description = "Key Vault that holds the email and hCaptcha settings."
+  description = "Key Vault that holds the email and hCaptcha settings. Only needed if registration is on."
   type        = string
+  default     = null
 
   validation {
-    condition     = can(regex("^[a-zA-Z][a-zA-Z0-9-]{1,22}[a-zA-Z0-9]$", var.key_vault_name))
+    condition     = var.key_vault_name == null || can(regex("^[a-zA-Z][a-zA-Z0-9-]{1,22}[a-zA-Z0-9]$", var.key_vault_name))
     error_message = "key_vault_name must be the name of a Key Vault, without .vault.azure.net."
+  }
+
+  validation {
+    condition     = !var.registration_enabled || var.key_vault_name != null
+    error_message = "registration_enabled needs key_vault_name."
   }
 }
 
