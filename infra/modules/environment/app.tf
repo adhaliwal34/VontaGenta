@@ -4,10 +4,10 @@
 locals {
   # Only what a new environment starts with, until the first deployment. The app
   # can start before the migrations have created its database. The job doesn't
-  # run until something starts it.
+  # run until something starts it. These passed Deploy to test, as commit efb1e38.
   first_images = {
-    web        = "ghcr.io/adhaliwal34/vontagenta-web@sha256:5e4f9b38fb1e8fcf07f376fd7fc2733f700a18508748cc946b924b25c319a058"
-    migrations = "ghcr.io/adhaliwal34/vontagenta-migrations@sha256:083a4c2fe945254ce115281c3dc69cd938a49e895b197706ce8b25e0b1e8f3a0"
+    web        = "ghcr.io/adhaliwal34/vontagenta-web@sha256:4db680007a3d0f6cf98ac7d6af1a8f8c1727e14913ddfadf44fa19020f9f0ad5"
+    migrations = "ghcr.io/adhaliwal34/vontagenta-migrations@sha256:e3d8fd952d4a0e7bfd6bbe26ce9288be26dbc98da69a1783b3043b4ea525ba69"
   }
 
   # No password: each container signs in with an Entra ID token instead. The
