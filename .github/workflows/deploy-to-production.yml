@@ -1,0 +1,160 @@
+# Deploys a commit that passed Deploy to test to production, using exactly the
+# images that passed. Only ever started by hand, and production-deploy needs an
+# approval. It doesn't create production: environments.yml does. See
+# infra/pipeline/README.md.
+#
+# This repo and its logs are public, so it never shows production's container
+# logs, which could contain users' details.
+name: Deploy to production
+
+run-name: Deploy ${{ inputs.commit || 'the newest tested commit' }} to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full ID of a commit on main that passed test. Leave empty for the newest
+        type: string
+
+permissions: {}
+
+# The group is the one that environments.yml uses, so a deployment can't overlap
+# with a change to production's resources
+concurrency:
+  group: environment-production
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Needs no approval, so that its summary can be read before giving one
+  choose:
+    name: Choose what to deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: read
+    outputs:
+      web-image: ${{ steps.images.outputs.web }}
+      migrations-image: ${{ steps.images.outputs.migrations }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          fetch-depth: 0
+
+      # test-on-azure.yml adds the two statuses, with the digest of each image,
+      # once the commit has worked on Azure. Statuses that anyone else added
+      # don't count.
+      - name: Find a commit that passed test
+        id: images
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          # Prints the digest in the newest status, or nothing if there isn't one
+          tested_digest() {
+            gh api "repos/$GITHUB_REPOSITORY/commits/$1/statuses?per_page=100" --jq "
+              map(select(.context == \"test/$2\" and .creator.login == \"github-actions[bot]\"))[0]
+              | select(.state == \"success\") | .description
+              | select(test(\"^sha256:[0-9a-f]{64}$\"))"
+          }
+
+          if [[ -n "$COMMIT" ]]; then
+            if [[ ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$COMMIT" HEAD; then
+              echo "::error::That isn't the full ID of a commit on main."
+              exit 1
+            fi
+            commits=("$COMMIT")
+          else
+            # Only merges to main have images
+            mapfile -t commits < <(git rev-list --first-parent --max-count=50 HEAD)
+          fi
+
+          chosen=""
+          for commit in "${commits[@]}"; do
+            web=$(tested_digest "$commit" web)
+            migrations=$(tested_digest "$commit" migrations)
+            if [[ -n "$web" && -n "$migrations" ]]; then
+              chosen=$commit
+              break
+            fi
+          done
+          if [[ -z "$chosen" ]]; then
+            echo "::error::No test/web and test/migrations statuses for ${COMMIT:-the last ${#commits[@]} merges to main}. Run Deploy to test first."
+            exit 1
+          fi
+
+          name="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vontagenta"
+          {
+            echo "web=$name-web@$web"
+            echo "migrations=$name-migrations@$migrations"
+          } | tee -a "$GITHUB_OUTPUT"
+
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## To deploy to production
+
+          - Commit: [\`$chosen\`]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$chosen),
+            from $(git show --no-patch --format=%cs "$chosen")
+          - Newer merges on \`main\` that aren't included: $(git rev-list --first-parent --count "$chosen..HEAD")
+          - Web image: \`$web\`
+          - Migrations image: \`$migrations\`
+          EOF
+
+      - name: Check that the images are still in the registry
+        env:
+          WEB_IMAGE: ${{ steps.images.outputs.web }}
+          MIGRATIONS_IMAGE: ${{ steps.images.outputs.migrations }}
+        run: |
+          for image in "$WEB_IMAGE" "$MIGRATIONS_IMAGE"; do
+            docker buildx imagetools inspect "$image" > /dev/null
+            echo "Found $image"
+          done
+
+  deploy:
+    name: Deploy and check
+    needs: choose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60 # Enough to go back even if every step is slow
+    environment: production-deploy
+    permissions:
+      contents: read
+      id-token: write # To sign in to Azure
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/azure-sign-in
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+
+      - uses: ./.github/actions/deploy-app
+        id: app
+        with:
+          environment: production
+          web-image: ${{ needs.choose.outputs.web-image }}
+          migrations-image: ${{ needs.choose.outputs.migrations-image }}
+
+      - name: Show the address
+        env:
+          ADDRESS: ${{ steps.app.outputs.address }}
+        run: echo "Production is running the new version at $ADDRESS" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Say where the logs are
+        if: failure()
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## The deployment failed
+
+          The steps above say whether the previous version is running. The containers' logs
+          aren't shown here, because this page is public.
+          [Read them in Azure]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/infra/pipeline/README.md#read-productions-logs).
+          EOF

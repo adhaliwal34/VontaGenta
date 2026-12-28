@@ -3,16 +3,15 @@
 This is a commercial-style deployment from GitHub Actions to a test and a production environment
 on Azure. If you just want to try the app, use the quick start in [infra/](../README.md) instead.
 
-It's being built in stages. So far there are three parts:
+It has four parts:
 
 - [bootstrap](bootstrap): the one-off set-up that a person runs so that the pipeline can work.
 - [environment](environment): the Azure resources of one environment, which a workflow creates and
   destroys. Test and production use the same code, in [infra/modules/environment](../modules/environment).
-
 - [Deploy to test](#deploy-to-test): a workflow that tries a commit on Azure, then normally
   removes everything.
-
-The workflow that deploys to production comes next.
+- [Deploy to production](#deploy-to-production): a workflow that deploys a commit to Azure's production
+  environment.
 
 ## How access works
 
@@ -239,6 +238,61 @@ az containerapp exec --name ca-vontagenta-test --resource-group rg-vontagenta-te
 It costs 4-5p an hour until you destroy it, with the `destroy` action
 [above](#create-or-destroy-an-environment). The nightly run also destroys it, and so does the next run
 of this workflow, unless that one is asked to keep it too.
+
+## Deploy to production
+
+The **Deploy to production** workflow only runs when someone starts it. It deploys the exact images that
+passed [Deploy to test](#deploy-to-test), and refuses a commit without the `test/web` and
+`test/migrations` statuses.
+
+### Before the first deployment
+
+1. Save the real secrets with [set-secrets.sh](#3-set-the-secrets). Do this before you create
+   production, because the app reads them as soon as it exists. If you don't have the hCaptcha keys
+   yet, press Enter at those two questions. The app will run, but nobody can register.
+2. [Create production](#create-or-destroy-an-environment).
+3. If your hCaptcha site key allows only certain domains, add production's address to it. The address
+   changes if you destroy production and create it again.
+
+### Deploy a commit
+
+```bash
+gh workflow run deploy-to-production.yml --ref main
+gh workflow run deploy-to-production.yml --ref main -f commit=FULL_COMMIT_ID
+```
+
+Without a commit it takes the newest one on `main` that passed test. The run's summary page shows which
+commit and images it chose. Read that before you approve the deployment.
+
+It runs the migrations, switches the app to the new image and checks the same pages as on test. If
+the new version doesn't work, [it goes back](#if-the-new-version-doesnt-work) to the previous one. In
+the very first deployment, that's the early version that a new environment starts with.
+
+It can't check email or hCaptcha, so after the first deployment, register a user yourself. If
+registration doesn't work yet, use the `create-user` command [above](#keep-test-running), with
+`production` instead of `test` in both names.
+
+If you find a problem later, deploy an earlier commit the same way. That doesn't undo the migrations
+that have run since, so check first that the earlier version works with them.
+
+### Change the secrets later
+
+Run `set-secrets.sh production` again, with only the names that changed. Azure can take up to 30 minutes
+to pass the new values to the app.
+
+### Read production's logs
+
+They can contain users' details, so the workflow never shows them. In the Azure portal, open the Log
+Analytics workspace `log-vontagenta-production`, choose **Logs** and run one of these:
+
+```kusto
+ContainerAppConsoleLogs | order by TimeGenerated desc | project TimeGenerated, Log | take 100
+ContainerAppSystemLogs | order by TimeGenerated desc | project TimeGenerated, Log | take 100
+```
+
+The first has the app's and the migrations' own messages, and the second has Azure's, for example if a
+container didn't start. They can take a few minutes to arrive. You need the troubleshooter,
+Contributor or Owner role.
 
 ## Container images
 
