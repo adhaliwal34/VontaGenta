@@ -195,6 +195,26 @@ real secrets in test while you're investigating a problem that might show them.
 
 It doesn't check that email or hCaptcha work, so test needs only the placeholder secrets.
 
+### If the new version doesn't work
+
+If the new version doesn't start, or one of the pages doesn't work, the deployment switches the app
+back to the image that was running before and checks `/health/ready` again. The run still fails, and
+says whether the previous version works. If the migrations fail, the app isn't changed at all.
+
+Going back doesn't undo the migrations, which is why each one must also work with the version that's
+already running. If the new version starts but one of its pages doesn't work, visitors get it until the
+switch back.
+
+To rehearse this, start the workflow by hand and tick **Rehearse a failed deployment**, or:
+
+```bash
+gh workflow run deploy-to-test.yml --ref main -f rehearse-failure=true
+```
+
+The run deploys the commit, checks it, then fails on purpose. It should go back to the early version
+that a new environment starts with, show the containers' logs and destroy test. The commit doesn't
+get the statuses.
+
 ### Keep test running
 
 To try the app yourself, start the workflow by hand and tick **Keep test running if it passes**, or:

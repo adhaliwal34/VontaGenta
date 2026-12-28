@@ -23,6 +23,10 @@ on:
         description: Leave test running if everything passes
         type: boolean
         required: true
+      rehearse-failure:
+        description: Fail on purpose after the app's checks
+        type: boolean
+        required: true
 
 permissions: {}
 
@@ -45,7 +49,7 @@ jobs:
     name: Deploy and check
     needs: create
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60 # Enough to go back even if every step is slow
     environment: test-deploy
     permissions:
       contents: read
@@ -69,6 +73,7 @@ jobs:
           environment: test
           web-image: ${{ inputs.web-image }}
           migrations-image: ${{ inputs.migrations-image }}
+          rehearse-failure: ${{ inputs.rehearse-failure }}
 
   # Production can require these, and deploy exactly the images that passed
   record:

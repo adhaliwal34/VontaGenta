@@ -2,9 +2,11 @@
 # as the environment's deploy identity first.
 #
 # The migrations run before the app is updated, so if they fail the old version
-# keeps running. They must work with that version too (see CLAUDE.md).
+# keeps running. They must work with that version too (see CLAUDE.md), also
+# because a new version that doesn't work is replaced with the previous one.
+# Going back doesn't undo the migrations.
 name: Deploy the app
-description: Runs the migrations, switches the web app to a new image and checks that it works.
+description: Runs the migrations, switches the web app to a new image and checks that it works. If not, goes back to the previous image.
 
 inputs:
   environment:
@@ -16,6 +18,9 @@ inputs:
   migrations-image:
     description: Migrations image, with its digest
     required: true
+  rehearse-failure:
+    description: Set to true to fail after the checks, to try going back
+    default: "false"
 
 outputs:
   address:
@@ -55,44 +60,64 @@ runs:
         exit 1
 
     - name: Update the app
+      id: update
       shell: bash
       env:
         ENVIRONMENT: ${{ inputs.environment }}
         IMAGE: ${{ inputs.web-image }}
       run: |
-        app=(--name "ca-vontagenta-$ENVIRONMENT" --resource-group "rg-vontagenta-$ENVIRONMENT")
-        az containerapp update "${app[@]}" --image "$IMAGE" --output none
+        source "$GITHUB_ACTION_PATH/functions.sh"
+        previous=$(running_image)
+        echo "Running now: ${previous:-nothing}"
+        echo "previous=$previous" >> "$GITHUB_OUTPUT"
+        if ! switch_to "$IMAGE"; then
+          echo "::error::The new version didn't start."
+          exit 1
+        fi
 
-        # The old version keeps getting the visitors until the new one is ready,
-        # so checking the site before then would test the wrong one
-        for _ in {1..30}; do
-          revision=$(az containerapp show "${app[@]}" --query properties.latestReadyRevisionName --output tsv)
-          if [[ -n "$revision" ]]; then
-            running=$(az containerapp revision show "${app[@]}" --revision "$revision" \
-              --query "properties.template.containers[0].image" --output tsv)
-            if [[ "$running" == "$IMAGE" ]]; then
-              echo "$revision is ready."
-              exit 0
-            fi
-          fi
-          sleep 10
-        done
-        echo "::error::The new version didn't start."
-        exit 1
-
-    # The registration page also shows that the hCaptcha site key was read
+    # Azure's own checks only ask whether the app is running, so this is the
+    # first one that needs the database. The registration page also shows that
+    # the hCaptcha site key was read.
     - name: Check the app
       id: check
       shell: bash
       env:
         ENVIRONMENT: ${{ inputs.environment }}
+        REHEARSE_FAILURE: ${{ inputs.rehearse-failure }}
       run: |
-        host=$(az containerapp show --name "ca-vontagenta-$ENVIRONMENT" \
-          --resource-group "rg-vontagenta-$ENVIRONMENT" \
-          --query properties.configuration.ingress.fqdn --output tsv)
+        source "$GITHUB_ACTION_PATH/functions.sh"
+        address=$(app_address)
         for path in /health/ready /Identity/Account/Login /Identity/Account/Register; do
-          curl --fail --silent --show-error --output /dev/null --max-time 30 \
-            --retry 10 --retry-delay 5 --retry-all-errors "https://$host$path"
-          echo "$path works"
+          if ! check_page "$address$path"; then
+            echo "::error::The new version is running, but $path doesn't work."
+            exit 1
+          fi
         done
-        echo "address=https://$host" >> "$GITHUB_OUTPUT"
+        if [[ "$REHEARSE_FAILURE" == true ]]; then
+          echo "::error::The new version works. This is a rehearsal of what happens if it doesn't."
+          exit 1
+        fi
+        echo "address=$address" >> "$GITHUB_OUTPUT"
+
+    # Also if the run is cancelled, because the new version hasn't been checked.
+    # Skipped if the migrations failed, because the app hasn't changed. The job
+    # still fails when this works.
+    - name: Go back to the previous version
+      if: (failure() || cancelled()) && steps.update.outputs.previous != ''
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        IMAGE: ${{ inputs.web-image }}
+        PREVIOUS: ${{ steps.update.outputs.previous }}
+      run: |
+        source "$GITHUB_ACTION_PATH/functions.sh"
+        if [[ "$PREVIOUS" == "$IMAGE" ]]; then
+          echo "::error::This version was already running, so there's no other to go back to."
+          exit 1
+        fi
+        if switch_to "$PREVIOUS" && address=$(app_address) && check_page "$address/health/ready"; then
+          echo "::notice::The previous version is running again, and /health/ready works."
+        else
+          echo "::error::Going back to the previous version didn't work either, so the app may be down."
+          exit 1
+        fi
