@@ -152,7 +152,7 @@ jobs:
   terraform:
     name: Terraform validation
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -166,7 +166,7 @@ jobs:
       - name: Check formatting
         run: terraform fmt -check -recursive -diff infra
 
-      # None of these commands signs in to Azure or AWS or reads any state
+      # None of these commands signs in to Azure or reads any state
       - name: Validate
         run: |
           terraform -chdir=infra/terraform init -backend=false -lockfile=readonly
@@ -175,12 +175,8 @@ jobs:
           terraform -chdir=infra/pipeline/bootstrap validate
           terraform -chdir=infra/pipeline/environment init -backend=false -lockfile=readonly
           terraform -chdir=infra/pipeline/environment validate
-          terraform -chdir=infra/aws/pipeline/bootstrap init -backend=false -lockfile=readonly
-          terraform -chdir=infra/aws/pipeline/bootstrap validate
-          terraform -chdir=infra/aws/pipeline/environment init -backend=false -lockfile=readonly
-          terraform -chdir=infra/aws/pipeline/environment validate
 
-      # These use a mock provider, so they don't sign in either
+      # These use a mock provider, so they don't sign in to Azure either
       - name: Test the pipeline's access rules
         run: terraform -chdir=infra/pipeline/bootstrap test
 
@@ -189,12 +185,6 @@ jobs:
 
       - name: Test the reviewer's environment
         run: terraform -chdir=infra/terraform test
-
-      - name: Test the AWS pipeline's access rules
-        run: terraform -chdir=infra/aws/pipeline/bootstrap test
-
-      - name: Test the AWS environment's security settings
-        run: terraform -chdir=infra/aws/pipeline/environment test
 
   images:
     name: Container images
