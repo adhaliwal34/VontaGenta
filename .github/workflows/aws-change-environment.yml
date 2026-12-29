@@ -1,0 +1,127 @@
+# Plans and applies a change to one environment on AWS, for the workflows that
+# call it. They must make sure that only one run at a time changes an environment.
+# It does the same as change-environment.yml does on Azure.
+#
+# This repo and its logs are public. The saved plan can contain sensitive values,
+# so it's passed between the jobs through the private state bucket, never as an
+# artifact.
+name: Change an environment on AWS
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: test
+        type: string
+        required: true
+      action:
+        description: create (or update) it, or destroy it and its data
+        type: string
+        required: true
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  ENVIRONMENT: ${{ inputs.environment }}
+  ACTION: ${{ inputs.action }}
+  PLAN_KEY: ${{ inputs.environment }}/plans/${{ github.run_id }}-${{ inputs.action }}.tfplan
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: aws-${{ inputs.environment }}-infra
+    permissions:
+      contents: read
+      id-token: write # To sign in to AWS
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/aws-environment-terraform
+        with:
+          environment: ${{ env.ENVIRONMENT }}
+          account-id: ${{ secrets.AWS_ACCOUNT_ID }}
+          state-bucket: ${{ vars.STATE_BUCKET }}
+
+      - name: Plan
+        run: |
+          options=()
+          if [[ "$ACTION" == destroy ]]; then
+            options+=(-destroy)
+          fi
+          terraform -chdir=infra/aws/pipeline/environment plan -input=false \
+            -var="environment=$ENVIRONMENT" -out="$RUNNER_TEMP/tfplan" "${options[@]}"
+
+      - name: Save the plan in the state bucket
+        env:
+          STATE_BUCKET: ${{ vars.STATE_BUCKET }}
+        run: aws s3 cp "$RUNNER_TEMP/tfplan" "s3://$STATE_BUCKET/$PLAN_KEY" --no-progress
+
+  apply:
+    name: Apply
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55 # The sign-in lasts an hour
+    environment: aws-${{ inputs.environment }}-infra
+    permissions:
+      contents: read
+      id-token: write # To sign in to AWS
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/aws-environment-terraform
+        with:
+          environment: ${{ env.ENVIRONMENT }}
+          account-id: ${{ secrets.AWS_ACCOUNT_ID }}
+          state-bucket: ${{ vars.STATE_BUCKET }}
+
+      # Deleted before it's used, because a plan can't be applied twice
+      - name: Fetch the plan
+        env:
+          STATE_BUCKET: ${{ vars.STATE_BUCKET }}
+        run: |
+          aws s3 cp "s3://$STATE_BUCKET/$PLAN_KEY" "$RUNNER_TEMP/tfplan" --no-progress
+          aws s3 rm "s3://$STATE_BUCKET/$PLAN_KEY"
+
+      # Terraform refuses the plan if the state has changed since it was made. The
+      # log has the time that each resource took.
+      - name: Apply the plan
+        run: |
+          started=$SECONDS
+          terraform -chdir=infra/aws/pipeline/environment apply -input=false "$RUNNER_TEMP/tfplan"
+          took=$((SECONDS - started))
+          echo "- **$ACTION $ENVIRONMENT on AWS** took $((took / 60)) min $((took % 60)) s" >> "$GITHUB_STEP_SUMMARY"
+
+      # Something that isn't in the state would go on costing money. A load
+      # balancer that ECS left behind would be in the network, which AWS can't
+      # delete while there's anything in it.
+      - name: Check that nothing is left
+        if: env.ACTION == 'destroy'
+        run: |
+          name="vontagenta-$ENVIRONMENT"
+          networks=$(aws ec2 describe-vpcs --output text --query "Vpcs[].VpcId" \
+            --filters "Name=tag:app,Values=VontaGenta" "Name=tag:environment,Values=$ENVIRONMENT")
+          databases=$(aws rds describe-db-instances --output text \
+            --query "DBInstances[?starts_with(DBInstanceIdentifier, '$name-')].DBInstanceIdentifier")
+          clusters=$(aws ecs describe-clusters --clusters "$name" --output text \
+            --query "clusters[?status=='ACTIVE'].clusterName")
+          if [[ -n "$networks$databases$clusters" ]]; then
+            echo "Networks: $networks"
+            echo "Databases: $databases"
+            echo "Clusters: $clusters"
+            echo "::error::These are still in AWS. Delete them in the AWS console."
+            exit 1
+          fi
+          echo "The network, database and cluster are gone."

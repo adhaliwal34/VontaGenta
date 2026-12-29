@@ -399,7 +399,7 @@ resource "aws_iam_role_policy" "deploy" {
       {
         Sid      = "WaitForTheMigrations"
         Effect   = "Allow"
-        Action   = "ecs:DescribeTasks"
+        Action   = ["ecs:DescribeTasks", "ecs:StopTask"]
         Resource = "${local.arn.ecs}:task/${local.base[each.key]}/*"
       },
       {
