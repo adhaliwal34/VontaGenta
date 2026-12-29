@@ -22,6 +22,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Lets the app check that a database server in AWS is the real one. It's a copy of
+         https://truststore.pki.rds.amazonaws.com/eu-west-2/eu-west-2-bundle.pem, which is
+         public. Its certificates expire after 2060. -->
+    <None Include="..\certificates\aws-rds-eu-west-2.pem" Link="certificates\aws-rds-eu-west-2.pem" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Lets the database tests run scripts of their own. -->
     <InternalsVisibleTo Include="VontaGenta.DbTests" />
   </ItemGroup>

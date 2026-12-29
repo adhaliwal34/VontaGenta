@@ -1,0 +1,55 @@
+# Checks the AWS Terraform on pull requests that change it. It's separate from
+# ci.yml, so nothing here can hold up the app's images or Azure.
+#
+# It uses no secrets and never signs in to AWS. Don't make it a required check:
+# it doesn't run on other pull requests, which would then wait for it for ever.
+name: AWS checks
+
+on:
+  pull_request:
+    paths:
+      - infra/aws/**
+      - .github/workflows/aws-checks.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aws-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  terraform:
+    name: AWS Terraform validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.3"
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive -diff infra/aws
+
+      - name: Validate
+        run: |
+          terraform -chdir=infra/aws/pipeline/bootstrap init -backend=false -lockfile=readonly
+          terraform -chdir=infra/aws/pipeline/bootstrap validate
+          terraform -chdir=infra/aws/pipeline/environment init -backend=false -lockfile=readonly
+          terraform -chdir=infra/aws/pipeline/environment validate
+
+      # These use a mock provider
+      - name: Test the pipeline's access rules
+        run: terraform -chdir=infra/aws/pipeline/bootstrap test
+
+      - name: Test the environment's security settings
+        run: terraform -chdir=infra/aws/pipeline/environment test
