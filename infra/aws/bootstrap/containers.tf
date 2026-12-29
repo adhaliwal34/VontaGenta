@@ -1,5 +1,5 @@
 # The roles that the containers run as, and that ECS uses to start them. Created
-# here, not with the environment, because the pipeline can't create roles.
+# here, not with the environment, so that they stay when it's destroyed.
 
 locals {
   workloads = merge([
@@ -65,7 +65,7 @@ resource "aws_iam_role_policy" "workload_database" {
 }
 
 # Lets create-user.sh run a command in a container of the app. Whoever does that
-# also needs ecs:ExecuteCommand, which no pipeline role has.
+# also needs ecs:ExecuteCommand, which no container has.
 resource "aws_iam_role_policy" "app_commands" {
   for_each = local.environments
 

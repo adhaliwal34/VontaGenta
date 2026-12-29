@@ -169,8 +169,8 @@ images that CI publishes. You need only Terraform and the Azure CLI.
 A separate deployment pipeline, with GitHub Actions, test and production environments and no stored
 Azure credentials, is being built in [infra/pipeline/](infra/pipeline/README.md).
 
-[infra/aws/](infra/aws/README.md) does the same for a test environment on AWS. It's separate, and Azure
-doesn't depend on it.
+[infra/aws/](infra/aws/README.md) creates a test environment on AWS from your own machine. It's separate,
+and Azure doesn't depend on it.
 
 ## Licence
 

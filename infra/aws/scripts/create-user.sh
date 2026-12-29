@@ -2,7 +2,7 @@
 # Adds a user to the test environment on AWS, for when registration doesn't work.
 # It asks for an email address, a name, a time zone and a password.
 #
-#   bash infra/aws/pipeline/create-user.sh test
+#   bash infra/aws/scripts/create-user.sh test
 #
 # Nobody can open a command in the running app, so this starts a second copy of
 # it, runs the command there, and stops it. The copy gets no visitors.
@@ -15,14 +15,13 @@ if [[ "${1:-}" != test ]]; then
   exit 1
 fi
 
-export AWS_REGION=eu-west-2
-name="vontagenta-$1"
-account=$(aws sts get-caller-identity --query Account --output text)
+ENVIRONMENT=$1
+# shellcheck source=functions.sh
+source "$(dirname "${BASH_SOURCE[0]}")/functions.sh"
+check_account
 
 # The version that visitors get, with its settings
-app=$(aws ecs describe-express-gateway-service --output json \
-  --service-arn "arn:aws:ecs:$AWS_REGION:$account:service/$name/$name-web" |
-  jq --exit-status '.service.activeConfigurations | sort_by(.createdAt)[0]')
+app=$(running_version)
 definition=$(jq --exit-status --raw-output .taskDefinitionArn <<<"$app")
 network=$(jq --compact-output '{awsvpcConfiguration: {subnets: .networkConfiguration.subnets,
   securityGroups: .networkConfiguration.securityGroups, assignPublicIp: "ENABLED"}}' <<<"$app")
@@ -43,5 +42,5 @@ for _ in {1..30}; do
 done
 [[ "$agent" == RUNNING ]] || { echo "The copy isn't ready for commands. Try again." >&2; exit 1; }
 
-aws ecs execute-command --cluster "$name" --task "$task" --interactive \
+command aws ecs execute-command --cluster "$name" --task "$task" --interactive \
   --command "dotnet /app/VontaGenta.dll create-user"

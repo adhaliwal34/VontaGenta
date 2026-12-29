@@ -1,6 +1,6 @@
-# Run once by an administrator of the account. Creates what the pipeline needs
-# before it can run, and what it must not be able to change: the state storage,
-# its own roles, the containers' roles, and the app's secret.
+# Run once by an administrator of the account. Creates what stays when an
+# environment is destroyed: the state storage, the containers' roles, the app's
+# secret and the budget.
 
 locals {
   # The app's images only have the database certificates for this region
@@ -10,12 +10,12 @@ locals {
   environments = toset(["test"])
 
   # AWS has no resource groups like Azure's, so access is limited by these names
-  # and, for the network, by the "app" and "environment" tags.
+  # and tags.
   base = { for environment in local.environments : environment => "${var.name}-${environment}" }
 
   # The start of the ARNs in each service
   arn = {
-    for service in ["ec2", "ecs", "logs", "rds", "rds-db", "secretsmanager"] :
+    for service in ["ecs", "logs", "rds", "rds-db", "secretsmanager"] :
     service => "arn:aws:${service}:${local.region}:${var.account_id}"
   }
 }

@@ -1,12 +1,40 @@
 # shellcheck shell=bash
-# Used by action.yml, both to release a new version and to go back to the
-# previous one. Needs ENVIRONMENT, and what aws-sign-in sets.
+# shellcheck disable=SC2034 # The scripts that source this use the variables
+# Used by test-environment.sh and create-user.sh, which set ENVIRONMENT.
 #
 # Bash ignores "set -e" in a function that's called from an "if", so these
 # return their errors themselves.
 
+folder=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 name="vontagenta-$ENVIRONMENT"
-service="arn:aws:ecs:$AWS_REGION:$AWS_ACCOUNT_ID:service/$name/$name-web"
+export AWS_REGION=eu-west-2 AWS_PAGER=""
+
+# On Windows, the programs end lines with a carriage return, and Git Bash changes
+# arguments that look like paths, such as the names of logs
+if command -v cygpath > /dev/null 2>&1; then
+  export MSYS_NO_PATHCONV=1
+  folder=$(cygpath -m "$folder")
+  aws() { command aws "$@" | tr -d '\r'; }
+  jq() { command jq "$@" | tr -d '\r'; }
+fi
+
+# --- Signing in --------------------------------------------------------------
+
+# Stops if you're signed in to a different account from the bootstrap's
+check_account() {
+  local expected actual
+  if ! expected=$(terraform -chdir="$folder/bootstrap" output -raw account_id 2> /dev/null) ||
+    [[ ! "$expected" =~ ^[0-9]{12}$ ]]; then
+    echo "Can't read the bootstrap's state. Check that you're signed in to AWS, and that you've run the bootstrap on this machine (see infra/aws/README.md)." >&2
+    return 1
+  fi
+  actual=$(aws sts get-caller-identity --query Account --output text) || return 1
+  if [[ "$actual" != "$expected" ]]; then
+    echo "You're signed in to account $actual, but the bootstrap is in $expected." >&2
+    return 1
+  fi
+  service="arn:aws:ecs:$AWS_REGION:$actual:service/$name/$name-web"
+}
 
 # Seconds between questions to AWS. The tests make it shorter.
 interval=${INTERVAL:-10}
@@ -60,7 +88,7 @@ run_migrations() {
     echo "The migrations have run."
     return 0
   fi
-  echo "::error::The migrations didn't finish. Status: ${status:-not started}, exit code: ${code:-none}"
+  echo "The migrations didn't finish. Status: ${status:-not started}, exit code: ${code:-none}"
   return 1
 }
 
@@ -82,9 +110,12 @@ running_image() {
 # Switches the app to an image and waits until all visitors get it. AWS tries it
 # with a few of them first, and goes back by itself if it doesn't work.
 switch_to() {
-  local image=$1 version container revision status
+  local image=$1 version updates container revision status
   version=$(running_version) || return 1
-  if [[ "$(jq --raw-output .primaryContainer.image <<< "$version")" == "$image" ]]; then
+  # An update that was interrupted is still going on, and has to be replaced
+  updates=$(aws ecs list-service-deployments --cluster "$name" --service "$service" \
+    --status PENDING IN_PROGRESS --query "length(serviceDeployments)" --output text) || return 1
+  if [[ "$updates" == 0 && "$(jq --raw-output .primaryContainer.image <<< "$version")" == "$image" ]]; then
     echo "$image is already running."
     return 0
   fi

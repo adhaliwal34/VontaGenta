@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # Asks for the email and hCaptcha settings and saves them in an environment's
-# secret in Secrets Manager. What you type isn't shown. The sender address and the
-# site key aren't secret, but Terraform plans are printed in public logs, and this
-# keeps each service's settings together.
+# secret in Secrets Manager. What you type isn't shown. Terraform never sees the
+# values, so they don't reach its state.
 #
-#   bash infra/aws/pipeline/bootstrap/set-secrets.sh test [NAME...]
+#   bash infra/aws/scripts/set-secrets.sh test [NAME...]
 #
 # To change only some of them, add their names. The others stay as they are.
 #

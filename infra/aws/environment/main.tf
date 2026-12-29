@@ -1,9 +1,9 @@
-# One environment, created and destroyed by .github/workflows/aws-change-environment.yml.
+# One environment, created and destroyed by scripts/test-environment.sh.
 
 data "aws_caller_identity" "current" {}
 
 # The bootstrap created the roles and the secret, so that they outlive the
-# environment. The infra role can't read IAM, so this works out their ARNs.
+# environment. This works out their ARNs from their names.
 locals {
   base  = "${var.name}-${var.environment}"
   roles = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${local.base}"
@@ -14,7 +14,7 @@ data "aws_secretsmanager_secret" "app" {
 }
 
 module "environment" {
-  source = "../../modules/environment"
+  source = "../modules/environment"
 
   name           = local.base
   app_secret_arn = data.aws_secretsmanager_secret.app.arn
