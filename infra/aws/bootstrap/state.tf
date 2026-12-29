@@ -5,8 +5,8 @@ resource "random_string" "suffix" {
   special = false
 }
 
-# Holds this folder's state under bootstrap/, which no pipeline role can use, and
-# each environment's under its own name.
+# Holds this folder's state under bootstrap/, and each environment's under its own
+# name.
 resource "aws_s3_bucket" "state" {
   bucket = "${var.name}-tfstate-${random_string.suffix.result}"
 

@@ -73,7 +73,7 @@ variables {
 
 run "module" {
   module {
-    source = "../../modules/environment"
+    source = "../modules/environment"
   }
 
   assert {
@@ -228,7 +228,7 @@ run "module" {
   }
 }
 
-# --- The pipeline's environment ----------------------------------------------
+# --- The environment ---------------------------------------------------------
 
 run "test_uses_its_own_roles_and_secret" {
   variables {

@@ -19,22 +19,6 @@ variable "name" {
   }
 }
 
-variable "github_subject_prefix" {
-  description = <<-EOT
-    Start of the subject claim in the repo's GitHub Actions tokens. It includes the
-    owner and repo IDs, so another repo that takes over the name isn't trusted.
-    Shown as sub_claim_prefix by:
-    gh api repos/OWNER/REPO/actions/oidc/customization/sub
-  EOT
-  type        = string
-  default     = "repo:adhaliwal34@4498359/VontaGenta@1329340985"
-
-  validation {
-    condition     = can(regex("^repo:[^/@:*]+@[0-9]+/[^/@:*]+@[0-9]+$", var.github_subject_prefix))
-    error_message = "github_subject_prefix must look like repo:OWNER@OWNER_ID/REPO@REPO_ID."
-  }
-}
-
 variable "budget_amount" {
   description = "Monthly budget for the account, in US dollars. Sends emails only: it doesn't stop spending."
   type        = number
