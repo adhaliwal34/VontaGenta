@@ -1,16 +1,16 @@
 # Test environment on AWS
 
-This creates a test environment on AWS from GitHub Actions, deploys the app to it, and removes it
-again. It's separate from the [Azure pipeline](../pipeline/README.md), which doesn't change. They share
-only the app's container images.
+This creates a test environment on AWS, releases the app to it, and removes it again, all from your own
+machine. GitHub Actions has no part in it and can't sign in to AWS. It's separate from the
+[Azure pipeline](../pipeline/README.md), and shares only the app's container images with it.
 
 **It hasn't been run on a real AWS account yet.** It has passed its offline tests, and a local
 imitation of AWS accepted everything except the web app itself, which that imitation doesn't support.
 Expect the first run to need a fix or two. The likeliest cause is a [missing permission](#if-the-first-run-fails).
 
-- [bootstrap](pipeline/bootstrap): the one-off set-up that a person runs so that the pipeline can work.
-- [environment](pipeline/environment): the AWS resources of the environment, in
-  [modules/environment](modules/environment). A workflow creates and destroys them.
+- [bootstrap](bootstrap): the one-off set-up. It stays when you destroy the environment.
+- [environment](environment): the AWS resources of the environment, in [modules/environment](modules/environment).
+- [scripts](scripts): the commands to create it, deploy to it and destroy it.
 
 ## How it compares with Azure
 
@@ -26,7 +26,7 @@ Expect the first run to need a fix or two. The likeliest cause is a [missing per
 | Network | Virtual network, network security group | VPC, security groups |
 | Container images | GitHub's registry | The same images |
 | Containers' access | Managed identities | IAM roles |
-| GitHub's access | OpenID Connect, no stored credentials | The same |
+| Started from | GitHub Actions | Your machine |
 | Terraform state | Storage account | S3 bucket |
 | Budget alert | Consumption budget | AWS Budgets |
 | Region | UK South | London (`eu-west-2`) |
@@ -46,123 +46,102 @@ The differences that matter:
 
 ## How access works
 
-No AWS credentials are stored in GitHub. Each job swaps its GitHub token for AWS credentials that last an
-hour, and AWS trusts only jobs in this repo that use the matching GitHub environment.
+You sign in as an administrator of the account, and the scripts and Terraform use that sign-in. Use one that
+expires, such as IAM Identity Center (`aws configure sso`), rather than an access key, and never put a key in
+this repo. The scripts stop if you're signed in to a different account from the bootstrap's.
+
+What runs in AWS has only the access it needs:
 
 | Role | Used by | Access |
 | --- | --- | --- |
-| `vontagenta-github-test-infra` | Workflow that creates and destroys the environment | Resources with the environment's name or tags, and its own Terraform state |
-| `vontagenta-github-test-deploy` | Workflow that releases the app | Update the web app and run the migrations |
 | `vontagenta-test-app` | The web app | Sign in to PostgreSQL as the app's limited role |
 | `vontagenta-test-migrations` | The migrations | Sign in to PostgreSQL as the owner |
 | `…-app-execution`, `…-migrations-execution` | ECS, to start each container | Read that container's secret and write its logs |
 | `vontagenta-test-load-balancer` | ECS | Manage the load balancer, certificate and scaling |
 
-The GitHub roles can't read secrets or change any role. As on Azure, both can choose what runs in the
-containers, so someone who controls one could reach test's database and secrets that way. That's why only
-`main` can use the GitHub environments.
-
 ## Run the bootstrap
 
 You need an AWS account, best one that's used for nothing else, and to be signed in as an administrator of
-it. You also need [Terraform](https://developer.hashicorp.com/terraform/install) 1.16 or later, the
-[AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html), and `jq` and a
-bash shell (Git Bash on Windows) for step 3. Run the commands from the repo root.
+it. You also need:
+
+- [Terraform](https://developer.hashicorp.com/terraform/install) 1.16 or later
+- the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
+- `git`, `curl`, [`jq`](https://jqlang.org/download/) and a bash shell (Git Bash on Windows)
+
+Run the commands from the repo root.
 
 ### 1. Create the resources
 
-Copy [terraform.tfvars.example](pipeline/bootstrap/terraform.tfvars.example) to
-`infra/aws/pipeline/bootstrap/terraform.tfvars` (gitignored) and fill it in. In a fork, set
-`github_subject_prefix` too, or AWS would trust this repo instead of yours.
+Copy [terraform.tfvars.example](bootstrap/terraform.tfvars.example) to
+`infra/aws/bootstrap/terraform.tfvars` (gitignored) and fill it in.
 
 ```bash
-terraform -chdir=infra/aws/pipeline/bootstrap init
-terraform -chdir=infra/aws/pipeline/bootstrap apply
-```
-
-An account can have only one connection to GitHub. If yours has one already, this stops with
-`EntityAlreadyExists`. Import it, then run `apply` again:
-
-```bash
-terraform -chdir=infra/aws/pipeline/bootstrap import aws_iam_openid_connect_provider.github arn:aws:iam::ACCOUNT_ID:oidc-provider/token.actions.githubusercontent.com
+terraform -chdir=infra/aws/bootstrap init
+terraform -chdir=infra/aws/bootstrap apply
 ```
 
 ### 2. Move the state into the bucket
 
-Copy [backend.tf.example](pipeline/bootstrap/backend.tf.example) to
-`infra/aws/pipeline/bootstrap/backend.tf` (gitignored). Then run this, with the `state_bucket` name that
+Copy [backend.tf.example](bootstrap/backend.tf.example) to
+`infra/aws/bootstrap/backend.tf` (gitignored). Then run this, with the `state_bucket` name that
 step 1 printed, and answer `yes`:
 
 ```bash
-terraform -chdir=infra/aws/pipeline/bootstrap init -migrate-state -backend-config="bucket=NAME"
+terraform -chdir=infra/aws/bootstrap init -migrate-state -backend-config="bucket=NAME"
 ```
 
-Check that `terraform -chdir=infra/aws/pipeline/bootstrap plan` reports no changes, then delete the local
+Check that `terraform -chdir=infra/aws/bootstrap plan` reports no changes, then delete the local
 `terraform.tfstate` and `terraform.tfstate.backup`.
 
 ### 3. Set the secrets
 
 ```bash
-bash infra/aws/pipeline/bootstrap/set-secrets.sh test
+bash infra/aws/scripts/set-secrets.sh test
 ```
 
 Press Enter at each question to save placeholders. The app runs with them, but nobody can register and it
 can't send email. It can't start without this step.
 
-### 4. Create the GitHub environments
-
-In the repo's **Settings > Environments**, create `aws-test-infra` and `aws-test-deploy`. For each one:
-
-1. Under **Deployment branches and tags**, choose **Selected branches and tags** and add `main`. Without
-   this, a workflow on any branch could sign in to AWS.
-2. Add the secret `AWS_ACCOUNT_ID` and the variable `STATE_BUCKET`, with the values that this shows. The
-   account ID isn't really a secret, but GitHub hides secrets in the public logs.
-
-   ```bash
-   terraform -chdir=infra/aws/pipeline/bootstrap output github_environment_settings
-   ```
-
-Then, in **Settings > Secrets and variables > Actions > Variables**, add a repository variable called
-`AWS_NIGHTLY_DESTROY` with the value `true`. A nightly run then destroys anything left in test.
-
-## Deploy to test
-
-The workflows must be on `main`, and CI must have published images for a commit that includes them.
+## Create, deploy and destroy
 
 ```bash
-gh workflow run aws-deploy-to-test.yml --ref main
-gh workflow run aws-deploy-to-test.yml --ref main -f commit=FULL_COMMIT_ID
+bash infra/aws/scripts/test-environment.sh create
 ```
 
-It creates the environment, runs the migrations, switches the app to the commit's image and checks the
-same pages as on Azure, and that the app can't be used without HTTPS. Then it destroys everything. If the
-new version doesn't work, it goes back to the previous one, shows the containers' logs and destroys test.
-Add `-f rehearse-failure=true` to try that.
-
-It never runs by itself after a merge, and passing it doesn't let a commit into Azure's production.
-
-To create or destroy the environment without deploying:
+Terraform shows what it will create and waits for you to type `yes`. **It costs money from then until you
+destroy it**, and nothing destroys it for you.
 
 ```bash
-gh workflow run aws-environments.yml --ref main -f environment=test -f action=create
-gh workflow run aws-environments.yml --ref main -f environment=test -f action=destroy
+bash infra/aws/scripts/test-environment.sh deploy
 ```
 
-### Keep test running
+This releases the latest commit on `main`. Add the full ID of another commit on `main` to release that one.
+CI must have published its images, which it does when a merge to `main` has passed every check.
 
-Add `-f keep=true` to leave test running if everything passes. The run's summary shows its address, which
-is public, so use made-up data only. It costs money until you destroy it.
+It runs the migrations, switches the app to the new image and checks the same pages as on Azure, and that the
+app can't be used without HTTPS. If the new version doesn't work, or you press Ctrl+C, it goes back to the
+previous one. It ends with the app's address, which is public, so use made-up data only.
+
+```bash
+bash infra/aws/scripts/test-environment.sh logs
+bash infra/aws/scripts/test-environment.sh destroy
+```
+
+`destroy` also checks that nothing is left that would go on costing money. It deletes the logs, so read them
+first if something went wrong.
+
+### Create a user
 
 With placeholder secrets nobody can register, so create a user yourself. You need the AWS CLI's
 [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html):
 
 ```bash
-bash infra/aws/pipeline/create-user.sh test
+bash infra/aws/scripts/create-user.sh test
 ```
 
 ## How long it takes
 
-Every run writes how long it took to its summary, and the log has the time for each resource. These are
+Each command ends with how long it took, and Terraform shows the time for each resource. These are
 **estimates** until the first run:
 
 | | AWS (estimated) | Azure (from its READMEs) |
@@ -195,45 +174,44 @@ included.
 Traffic and logs add a few cents. The number of addresses and alarms is what Express Mode is expected to
 create.
 
-**For each run of Deploy to test**, about $0.07. There's no charge for creating or destroying anything,
+**To create, deploy and destroy once**, about $0.07. There's no charge for creating or destroying anything,
 but AWS rounds the load balancer up to an hour.
 
 **Always, once you've run the bootstrap**, about $0.41 a month: $0.40 for the app's secret, and about a
-cent for the state bucket. The roles, the connection to GitHub and the budget are free.
+cent for the state bucket. The roles and the budget are free.
 
 To see what you've really spent, open **Billing and Cost Management > Cost Explorer** in the AWS console.
 New costs take up to a day to appear.
 
 ## If the first run fails
 
-- **`AccessDenied` or `not authorized to perform`**: the message names the action and the role. Add it to
-  that role in [github.tf](pipeline/bootstrap/github.tf) or
-  [containers.tf](pipeline/bootstrap/containers.tf), limited to the same resources as the actions around
-  it, update the list in [access.tftest.hcl](pipeline/bootstrap/tests/access.tftest.hcl) if you add a
+- **`AccessDenied` or `not authorized to perform`**: the message names the action and the role. If it's
+  your own sign-in, it isn't an administrator. If it's one of the roles above, add the action to it in
+  [containers.tf](bootstrap/containers.tf), limited to the same resources as the actions around it,
+  update the list in [access.tftest.hcl](bootstrap/tests/access.tftest.hcl) if you add a
   statement, and apply the bootstrap again.
 - **The migrations can't read the first password**: check the tag condition on `master_password` in
-  [containers.tf](pipeline/bootstrap/containers.tf). It relies on a tag that RDS adds to the secret.
+  [containers.tf](bootstrap/containers.tf). It relies on a tag that RDS adds to the secret.
 - **`destroy` can't delete the network**: something is still in it, probably a load balancer or a security
   group that ECS made. Delete it in the AWS console and run `destroy` again.
-- **The state is locked** after a run was stopped part-way: check that no run is in progress, then delete
+- **The state is locked** after Terraform was stopped part-way: check that it isn't still running, then delete
   `test/terraform.tfstate.tflock` from the state bucket.
 
 ## Remove everything
 
-Destroy test first. Then remove `prevent_destroy` from [state.tf](pipeline/bootstrap/state.tf), move the
+Destroy test first. Then remove `prevent_destroy` from [state.tf](bootstrap/state.tf), move the
 bootstrap's state back to your machine by deleting `backend.tf` and running `init -migrate-state`, empty
 the bucket, including old versions, and run `destroy` in the bootstrap. The secret stays recoverable for
 7 days, without charge.
 
 ## Tests
 
-These use a mock provider, so they need no AWS sign-in and create nothing. The **AWS checks** workflow runs
-them on pull requests that change this folder. CI doesn't, apart from checking the formatting of everything
-in `infra`.
+These use a mock provider, so they need no AWS sign-in and create nothing. Run them yourself after a change,
+because CI only checks the formatting of these files, with everything else in `infra`.
 
 ```bash
-terraform -chdir=infra/aws/pipeline/bootstrap init -backend=false
-terraform -chdir=infra/aws/pipeline/bootstrap test
-terraform -chdir=infra/aws/pipeline/environment init -backend=false
-terraform -chdir=infra/aws/pipeline/environment test
+terraform -chdir=infra/aws/bootstrap init -backend=false
+terraform -chdir=infra/aws/bootstrap test
+terraform -chdir=infra/aws/environment init -backend=false
+terraform -chdir=infra/aws/environment test
 ```
