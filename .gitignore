@@ -53,4 +53,5 @@ appsettings.*
 *.tfvars
 !*.tfvars.example
 infra/pipeline/bootstrap/backend.tf
+infra/aws/pipeline/bootstrap/backend.tf
 crash.log

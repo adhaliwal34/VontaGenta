@@ -1,0 +1,10 @@
+# After the first apply, copy to backend.tf (gitignored) and move the state into
+# the new bucket. The README has the commands.
+terraform {
+  backend "s3" {
+    key          = "bootstrap/terraform.tfstate"
+    region       = "eu-west-2"
+    encrypt      = true
+    use_lockfile = true
+  }
+}
