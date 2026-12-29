@@ -118,8 +118,12 @@ az group delete --name rg-vontagenta-review
 ```
 
 To check that nothing is left, run `az group list --output table`. There should be no
-`rg-vontagenta-review`, and no group that starts with `ME_cae-vontagenta-review`. If you deleted the
-group this way, delete `infra/terraform/terraform.tfstate` before you create another environment.
+`rg-vontagenta-review`, and no group that starts with `ME_cae-vontagenta-review`. You may see
+`NetworkWatcherRG`, which Azure adds to a subscription by itself the first time it has a virtual network.
+It costs nothing here, and you can leave it.
+
+If you deleted the group with `az group delete`, delete `infra/terraform/terraform.tfstate` before you
+create another environment.
 
 ## Let visitors register
 
