@@ -227,8 +227,9 @@ the bucket, including old versions, and run `destroy` in the bootstrap. The secr
 
 ## Tests
 
-These use a mock provider, so they need no AWS sign-in and create nothing. CI runs them on every pull
-request.
+These use a mock provider, so they need no AWS sign-in and create nothing. The **AWS checks** workflow runs
+them on pull requests that change this folder. CI doesn't, apart from checking the formatting of everything
+in `infra`.
 
 ```bash
 terraform -chdir=infra/aws/pipeline/bootstrap init -backend=false
