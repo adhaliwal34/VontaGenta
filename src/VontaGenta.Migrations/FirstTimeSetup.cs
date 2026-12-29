@@ -4,7 +4,7 @@ using Npgsql;
 namespace VontaGenta.Migrations
 {
     /// <summary>
-    /// Creates the database and the app's role on a new Azure server. Only the
+    /// Creates the database and the app's role on a new Azure or AWS server. Only the
     /// containers can reach that server, so nobody can run the scripts in
     /// DatabaseSetup there. The role gets the same rights as in 02-app-user.sql.
     ///
@@ -14,8 +14,8 @@ namespace VontaGenta.Migrations
     {
         /// <summary>
         /// The web app's limited role, as in development. It never owns anything. The owner is
-        /// the role this connects as: the migrations identity in Azure, which does the job of
-        /// vonta_genta_db_user in development.
+        /// the role this connects as: the migrations identity in Azure and the master user in AWS,
+        /// which do the job of vonta_genta_db_user in development.
         /// </summary>
         private const string AppRole = "vonta_genta_app_user";
 
@@ -35,6 +35,15 @@ namespace VontaGenta.Migrations
                 command.Parameters.AddWithValue("objectId", appObjectId.ToString("D", CultureInfo.InvariantCulture));
                 command.ExecuteNonQuery();
             });
+
+        /// <summary>
+        /// Connect as the RDS master user, which then owns the database and everything the migrations
+        /// create in it. The app's role gets no password. It can only sign in with a token, which RDS
+        /// accepts from an IAM role that's allowed to connect as it.
+        /// </summary>
+        public static void RunOnRds(string connectionString) =>
+            Run(connectionString, AppRole, connection =>
+                Execute(connection, $"CREATE ROLE {Quote(AppRole)} LOGIN; GRANT {Quote(RdsSignIn.IamRole)} TO {Quote(AppRole)}"));
 
         internal static void Run(string connectionString, string appRole, Action<NpgsqlConnection> createAppRole)
         {
