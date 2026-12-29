@@ -100,6 +100,27 @@ jobs:
           record web "$WEB_IMAGE"
           record migrations "$MIGRATIONS_IMAGE"
 
+      # New environments start with the images in the module, which nothing
+      # updates automatically. A reviewer's environment never gets any others.
+      - name: Show how to use these images in new environments
+        env:
+          COMMIT: ${{ inputs.commit }}
+          WEB_IMAGE: ${{ inputs.web-image }}
+          MIGRATIONS_IMAGE: ${{ inputs.migrations-image }}
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## These images passed
+
+          To use them in new environments, including a reviewer's, put them in \`first_images\`
+          in \`infra/modules/environment/app.tf\` and change the commit in its comment:
+
+          \`\`\`hcl
+          # Commit $COMMIT
+          web        = "$WEB_IMAGE"
+          migrations = "$MIGRATIONS_IMAGE"
+          \`\`\`
+          EOF
+
       - name: Say that test is still running
         if: inputs.keep
         env:

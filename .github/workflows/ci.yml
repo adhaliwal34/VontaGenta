@@ -183,6 +183,9 @@ jobs:
       - name: Test the environments' security settings
         run: terraform -chdir=infra/pipeline/environment test
 
+      - name: Test the reviewer's environment
+        run: terraform -chdir=infra/terraform test
+
   images:
     name: Container images
     if: github.event_name == 'pull_request'

@@ -1,10 +1,12 @@
 # The web app and the migrations job. Terraform creates them and owns their
-# settings. The deployment workflow only changes which image they run.
+# settings. In test and production, the deployments choose which image they run.
 
 locals {
-  # Only what a new environment starts with, until the first deployment. The app
-  # can start before the migrations have created its database. The job doesn't
-  # run until something starts it. These passed Deploy to test, as commit efb1e38.
+  # What a new environment starts with. Test and production run these until their
+  # first deployment, and a reviewer's environment always does. The app can start
+  # before the migrations have created its database. The job doesn't run until
+  # something starts it. These passed Deploy to test, as commit efb1e38. The
+  # summary of each run that passes has the lines to update them.
   first_images = {
     web        = "ghcr.io/adhaliwal34/vontagenta-web@sha256:4db680007a3d0f6cf98ac7d6af1a8f8c1727e14913ddfadf44fa19020f9f0ad5"
     migrations = "ghcr.io/adhaliwal34/vontagenta-migrations@sha256:e3d8fd952d4a0e7bfd6bbe26ce9288be26dbc98da69a1783b3043b4ea525ba69"
@@ -21,14 +23,15 @@ locals {
   ])
 
   # Settings that come from Key Vault, and the names of their secrets there.
-  # set-secrets.sh saves them. The app can't start if one is missing.
-  app_secrets = {
+  # The app can't start if one is missing. It only needs them for registration
+  # and sending email, so there are none if registration is off.
+  app_secrets = var.registration_enabled ? {
     AWS__SES_SMTP_USERNAME = "ses-smtp-username"
     AWS__SES_SMTP_PASSWORD = "ses-smtp-password"
     Emails__FromEmail      = "from-email"
     Hcaptcha__SiteKey      = "hcaptcha-site-key"
     Hcaptcha__Secret       = "hcaptcha-secret"
-  }
+  } : {}
 
   app_settings = {
     ConnectionStrings__ApplicationDbContext = "${local.database_connection};Username=vonta_genta_app_user"
@@ -37,7 +40,7 @@ locals {
     # Azure handles HTTPS and passes on the visitor's address and protocol
     ASPNETCORE_FORWARDEDHEADERS_ENABLED = "true"
 
-    RegistrationEnabled    = "true"
+    RegistrationEnabled    = tostring(var.registration_enabled)
     AWS__SES_SMTP_ENDPOINT = var.ses_smtp_endpoint
     AWS__SES_SMTP_PORT     = "587"
 

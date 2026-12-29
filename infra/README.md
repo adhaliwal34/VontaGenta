@@ -1,206 +1,200 @@
-# Deploying VontaGenta to Azure
+# Trying VontaGenta on Azure
 
-This folder sets up a complete VontaGenta environment on Azure and deploys the
-app to it.
+This sets up a complete, temporary copy of VontaGenta in your own Azure subscription, for reviewing
+the project. You don't build anything: it runs the container images that
+[CI](../.github/workflows/ci.yml) publishes.
 
-| Resource | Purpose |
-| --- | --- |
-| Resource group `rg-<name>-<env>` | Holds everything; delete it to remove the environment |
-| App Service plan (Linux, B1) and Web App (.NET 10) | Runs the app, HTTPS only, user-assigned identity |
-| PostgreSQL Flexible Server (B1ms, v16) and `vonta_genta_db` | App database |
-| Key Vault (RBAC) | DB passwords, connection string, SES and hCaptcha secrets |
+Allow about 20 minutes, mostly waiting for Azure. Removing it takes about 30, which you can
+leave running in the background. It costs 4-5p an hour while it exists. Remember to treat
+this version as short-lived as it is not hardened for production.
 
-The web app never sees a secret in plain text. Its app settings are
-[Key Vault references](https://learn.microsoft.com/azure/app-service/app-service-key-vault-references)
-such as `ConnectionStrings__ApplicationDbContext = @Microsoft.KeyVault(...)`.
-They override the same keys that `appsettings.json` uses locally.
+The project's own test and production environments are created by the
+[deployment pipeline](pipeline/README.md) instead. They use the same
+[Terraform module](modules/environment), but nothing here touches them.
 
-At the default SKUs in UK South, the environment costs roughly £24–28 a month. Destroy it when
-you're done.
+## What it creates
 
-## Before you start: this is a review environment
+Everything is in one resource group, `rg-vontagenta-review`:
 
-This setup is built so you can stand the project up quickly and look around. It isn't hardened
-for production, so treat it as short-lived:
+- **The web app**, on Azure Container Apps with a public HTTPS address. It stops when nobody is using
+  it, so the first visit is slow.
+- **A migrations job**, which creates the database and its tables when you start it.
+- **PostgreSQL 18**, on a private network that only the containers can reach. It has no passwords: the
+  app and the migrations each sign in with their own managed identity.
+- **A Log Analytics workspace** for the containers' logs.
+- **A Key Vault** for the email and hCaptcha settings, only if you
+  [let visitors register](#let-visitors-register).
 
-- **Destroy it when you've finished reviewing** (`terraform destroy`, see
-  [Operating it](#operating-it)). That limits both the cost and how long it's exposed.
-- **Use test data only.** Don't put real or personal data in it.
-- **Protect `infra/terraform/terraform.tfstate`.** It holds every generated password in plain
-  text. Don't commit it, share it or copy it anywhere else.
-- **PostgreSQL and Key Vault are reachable from the internet.** PostgreSQL accepts
-  connections from any Azure IP (`AllowAzureServices`) and from the IPs in
-  `allowed_client_ips`, protected by a strong generated password. Key Vault needs an
-  authorised Azure identity.
-- **The account that runs Terraform can read every secret** (Key Vault Secrets Officer) for
-  as long as the environment exists.
-- **There's no monitoring, alerting, audit logging or high availability.** Backups are kept
-  for 7 days. Key Vault purge protection is off, so someone with enough rights can permanently
-  delete secrets straight away instead of waiting out the 7-day soft-delete period.
+Azure also adds a second group, whose name starts with `ME_`, for the network parts it manages itself.
+It's deleted along with the rest.
 
-[Hardening for production](#hardening-for-production) lists what would change for a real
-deployment.
+## Before you start
 
-## Prerequisites
+- **Use made-up data only.** The app's address is public, and there's no monitoring, alerting or high
+  availability.
+- **[Remove it](#remove-everything) when you've finished**, so that you stop paying for it.
+- **If you have an environment from when this used App Service**, destroy it first, with the version
+  of this repo that you created it with. Applying this version to it would delete its database.
 
-- [Terraform](https://developer.hashicorp.com/terraform/install) 1.9 or later
-- [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli), signed in with `az login`
-- `psql` 14 or later, needed only once to set up the database (see step 2)
-- .NET SDK from [global.json](../global.json), used to build the app for deploys
-- A bash shell to run the scripts in [scripts/](scripts/). On Windows, use
-  **Git Bash**, which comes with Git for Windows. macOS, Linux, WSL and Azure
-  Cloud Shell already have bash.
+You need:
 
-### What needs Git Bash on Windows
+- [Terraform](https://developer.hashicorp.com/terraform/install) 1.16 or later.
+- The [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli).
+- The **Contributor** role on an Azure subscription. Owner also works.
 
-| Step | Shell |
-| --- | --- |
-| `terraform` and `az` commands | Any shell: PowerShell, Command Prompt or Git Bash |
-| `infra/scripts/init-db.sh`, `infra/scripts/deploy-app.sh`, `infra/scripts/create-user.sh` and `infra/scripts/costs.sh` | Git Bash only. They are bash scripts and don't run in PowerShell |
+Every command works in PowerShell, Command Prompt or bash. Run them from the root of the repo.
 
-The commands in this README are written for bash. If you use Git Bash for
-everything, you can copy them as they are. The tools the scripts call
-(`terraform`, `az`, `psql`, `dotnet`) must be on your `PATH` in Git Bash.
-Windows installers normally add them, but open a new Git Bash window after
-installing so it picks them up.
+## 1. Create the environment
 
-Terraform creates the resources and two Key Vault role assignments, so the account that runs it
-needs two roles on the subscription:
+1. Sign in, and make sure the Azure CLI is using the right subscription:
 
-- **Contributor**, to create and delete the resources.
-- **Role Based Access Control Administrator**, to create the role assignments. Ideally, add a
-  condition to this assignment that lets it grant only *Key Vault Secrets Officer* and *Key Vault
-  Secrets User*.
+   ```bash
+   az login
+   az account show
+   ```
 
-Owner also works, but it's broader than needed. User Access Administrator alone isn't enough: it
-can grant roles but can't create resources, and it can grant any role, including Owner.
+   To change it, run `az account set --subscription ID`.
 
-## 1. Create the infrastructure
+2. Copy [terraform.tfvars.example](terraform/terraform.tfvars.example) to
+   `infra/terraform/terraform.tfvars` and set `subscription_id` to the `id` that the last command
+   showed. The file is gitignored.
 
-Run these from the repo root, in any shell.
-
-1. Copy [terraform.tfvars.example](terraform/terraform.tfvars.example) to
-   `infra/terraform/terraform.tfvars` and edit the copy. At minimum, set:
-   - `subscription_id`: your Azure subscription ID (`az account show --query id -o tsv`).
-   - `allowed_client_ips`: your public IP, so step 2 can reach the database.
-
-   `terraform.tfvars` is gitignored, so it stays on your machine.
-
-2. Choose how users get accounts:
-   - **Registration off** (`registration_enabled = false`, the default). This
-     needs no email or hCaptcha setup. Key Vault gets a `not-configured`
-     placeholder for those secrets, and you create a user in step 4.
-   - **Registration on** (`registration_enabled = true`). Visitors sign up on
-     the site, which sends a confirmation email through AWS SES and checks
-     hCaptcha. Set `from_email` and `hcaptcha_site_key`, and set
-     `ses_smtp_endpoint` and `ses_smtp_port` if they differ from the
-     defaults. Then supply the three
-     secrets `ses_smtp_username`, `ses_smtp_password` and `hcaptcha_secret`
-     in one of these ways:
-     - Add them to `terraform.tfvars`.
-     - Set them as environment variables named `TF_VAR_<name>`, which Terraform
-       reads automatically. This keeps them out of any file. In Git Bash:
-       `export TF_VAR_hcaptcha_secret=...`
-
-     `terraform plan` stops with an error if registration is on and the site
-     key or any of the three secrets is missing.
-
-3. Create everything:
+3. Create everything. Terraform shows what it will create, then asks you to confirm:
 
    ```bash
    terraform -chdir=infra/terraform init
    terraform -chdir=infra/terraform apply
    ```
 
-Terraform generates the database passwords and stores them in Key Vault. It
-records what it created in a state file, `infra/terraform/terraform.tfstate`.
-That file also contains the passwords, so keep it private and don't delete it.
-Terraform needs it to update or destroy the environment, and the scripts below
-read resource names from it.
+Terraform records what it created in `infra/terraform/terraform.tfstate`. Keep that file until you've
+removed the environment. It has no passwords in it.
 
-## 2. Set up the database (once, in Git Bash)
+## 2. Set up the database and create a user
 
-```bash
-bash infra/scripts/init-db.sh
-```
-
-Azure Database for PostgreSQL is a managed service, so unlike a Docker container
-there is nothing to `exec` into. The script connects to it over the network from
-your machine, which is why it needs a local `psql` client and why your IP has to
-be in `allowed_client_ips`.
-
-The script creates two roles. `vonta_genta_db_user` owns the schema and
-`vonta_genta_app_user` is the role the app logs in as. It then gives the app role
-access and runs the [migrations](../DatabaseSetup/migrations) as the owner. You can
-run it more than once: it resets the role passwords to the values in Key Vault and
-only runs migrations that the database hasn't had.
-
-## 3. Deploy the app (in Git Bash)
+Terraform finishes by printing the four next steps, with the commands filled in. To see them again:
 
 ```bash
-bash infra/scripts/deploy-app.sh
+terraform -chdir=infra/terraform output -raw next_steps
 ```
 
-The script publishes a Release build, zips it, pushes it with `az webapp deploy`
-and prints the site URL. Your local `appsettings*.json` files are removed from
-the package, so local secrets never reach Azure.
+1. Start the migrations job. Until it has finished, most pages show an error.
 
-## 4. Create a user (registration off, in Git Bash)
+   ```bash
+   az containerapp job start --name caj-vontagenta-review --resource-group rg-vontagenta-review
+   ```
+
+2. Check that it worked. Repeat this until it says `Succeeded`, which can take a few minutes:
+
+   ```bash
+   az containerapp job execution list --name caj-vontagenta-review --resource-group rg-vontagenta-review --query "[].properties.status" --output tsv
+   ```
+
+   It shows one line for each time you started the job. If it says `Failed`, look at the
+   [logs](#logs). It's safe to start it again.
+3. Open the app's address, and wait for the page to appear.
+4. Create a user. The command runs inside the app's container, so the app must be running: if it says
+   there's no replica, open the address again. It asks for an email address, a name, a time zone and a
+   password. The address doesn't have to be real.
+
+Then sign in and create an org.
+
+## Remove everything
 
 ```bash
-bash infra/scripts/create-user.sh
+terraform -chdir=infra/terraform destroy
 ```
 
-The script asks for an email address, a name, a time zone and a password. It
-runs the app's `create-user` command on your machine against the Azure
-database, using the connection string from Key Vault, so your IP must be in
-`allowed_client_ips`. ASP.NET Identity checks the password against its rules and
-hashes it, as it does on the Register page. The account's email is marked as
-confirmed, so you can sign in straight away. After you sign in, create an org.
+It takes about 30 minutes. It warns that a PostgreSQL administrator "will no longer be managed by
+Terraform", which is expected: that goes when the server does.
 
-## 5. Close the database firewall to your IP
+If you turned on registration with environment variables that aren't set any more, add
+`-var registration_enabled=false`.
 
-Only `init-db.sh` and `create-user.sh` connect to PostgreSQL from your machine. Once they've run,
-set `allowed_client_ips = []` in `terraform.tfvars` and apply again, which removes the `client-*`
-firewall rules:
+If you've lost the state file, or `destroy` was interrupted and won't continue, delete the resource
+group instead:
 
 ```bash
-terraform -chdir=infra/terraform apply
+az group delete --name rg-vontagenta-review
 ```
 
-The web app still reaches the database through the `AllowAzureServices` rule. If you need to run
-either script again later, add your IP back, apply, run the script, and remove the IP again.
+To check that nothing is left, run `az group list --output table`. There should be no
+`rg-vontagenta-review`, and no group that starts with `ME_cae-vontagenta-review`. You may see
+`NetworkWatcherRG`, which Azure adds to a subscription by itself the first time it has a virtual network.
+It costs nothing here, and you can leave it.
 
-## Operating it
+If you deleted the group with `az group delete`, delete `infra/terraform/terraform.tfstate` before you
+create another environment.
 
-- **Logs:** Serilog writes to `/home/LogFiles/vontagenta/`. Run `az webapp log tail -g <rg> -n <app>`
-  to stream them, or browse the files in Kudu.
-- **Costs:** run `bash infra/scripts/costs.sh` in Git Bash to see month-to-date
-  costs by resource group. It calls the Cost Management API, so it's much faster
-  than the portal's cost analysis pages. Options include `--by service`,
-  `--period last-month`, `--from`/`--to`, `--daily`, `--rg <name>` and
-  `--forecast`. Run it with `--help` for the full list. Cost data lags 8–24
-  hours, and the API is rate-limited, so the script retries if it gets a 429
-  error. Your account needs the Cost Management Reader or Reader role on the
-  subscription.
-- **Tearing down:** run `terraform -chdir=infra/terraform destroy` from the repo root in any shell.
+## Let visitors register
 
-## Hardening for production
+Registration is off by default, which needs no other accounts. You create users with the command above,
+and the app can't send email, so password resets don't arrive.
 
-These defaults favour quick, cheap review environments. For production:
+To turn it on, you need an [AWS SES](https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials.html)
+SMTP sign-in with a verified sender address, and an [hCaptcha](https://www.hcaptcha.com/) site key and
+secret. You also need a role that can create role assignments, because the app has to be allowed to read
+its Key Vault: **Role Based Access Control Administrator** as well as Contributor, or Owner alone.
 
-- Replace the `AllowAzureServices` firewall rule, which admits any Azure
-  tenant's traffic, with VNet integration on the web app and private access
-  (delegated subnet and private DNS zone) on PostgreSQL. The plan must be B1 or above.
-- Put the Key Vault behind a private endpoint and turn off public network access on
-  both the Key Vault and PostgreSQL, so neither can be reached from the internet,
-  even by someone with valid credentials.
-- Turn on Microsoft Entra ID authentication on PostgreSQL and have the app connect as
-  its user-assigned managed identity. Then no database password exists to store,
-  leak or rotate, and password authentication can be turned off.
-- Don't leave workstation IPs in `allowed_client_ips` (see step 5).
-- Send Key Vault audit logs and App Service logs to Log Analytics through diagnostic
-  settings, and turn on Microsoft Defender for Cloud.
-- Turn on `purge_protection_enabled` on the Key Vault and use a
-  zone-redundant PostgreSQL SKU with `high_availability`.
-- Move Terraform state to a locked remote backend.
+1. In `terraform.tfvars`, set `registration_enabled = true`, `from_email` and `hcaptcha_site_key`. If
+   your SES region isn't `us-east-1`, set `ses_smtp_endpoint` too.
+2. Set the three secrets, `ses_smtp_username`, `ses_smtp_password` and `hcaptcha_secret`, in the same
+   file. To keep them out of any file, set environment variables called `TF_VAR_ses_smtp_username` and
+   so on instead, each time you run Terraform.
+3. Run `apply`. It stops with an error if one is missing.
+4. If your hCaptcha site key allows only certain domains, add the app's address to it.
+
+Terraform sends the values to the Key Vault without saving them in its state. That also means it can't
+tell when one changes, so when you change one, increase `secrets_version` in `terraform.tfvars` too.
+Azure can take up to 30 minutes to pass a new value to the app.
+
+## Logs
+
+In the Azure portal, open the Log Analytics workspace `log-vontagenta-review`, choose **Logs** and run
+one of these. New messages can take a few minutes to arrive.
+
+```kusto
+ContainerAppConsoleLogs | order by TimeGenerated desc | project TimeGenerated, Log | take 100
+ContainerAppSystemLogs | order by TimeGenerated desc | project TimeGenerated, Log | take 100
+```
+
+The first has the app's and the migrations' own messages. The second has Azure's, for example if a
+container didn't start.
+
+Errors from before you ran the migrations are expected, such as `password authentication failed for user
+"vonta_genta_app_user"`. The app starts as soon as Azure creates it, before its database and role exist.
+No password is involved: PostgreSQL gives the same message when a role doesn't exist.
+
+## Costs
+
+Left on, the environment costs about £33-35 a month (list prices, December 2026). Most of that is
+charged whether or not anyone uses the app.
+
+[costs.sh](scripts/costs.sh) shows what a subscription has cost this month, by resource group. It's
+optional, and needs bash (Git Bash on Windows):
+
+```bash
+bash infra/scripts/costs.sh
+```
+
+Add `--help` to see its options. New costs take 8-24 hours to appear.
+
+## Which version of the app it runs
+
+It runs the two images named in [the module](modules/environment/app.tf), which passed
+[Deploy to test](pipeline/README.md#deploy-to-test) on Azure. They can be slightly older than the code
+in `main`. Pulling a newer version of this repo doesn't update an environment that exists already, so
+remove it and create it again.
+
+To move to newer images, run Deploy to test and copy the two lines from the summary of a run that
+passed into the module.
+
+## Tests
+
+These use a mock provider, so they need no Azure sign-in and create nothing. CI runs them on every pull
+request. The settings of the shared module are checked by the
+[pipeline's tests](pipeline/README.md#tests).
+
+```bash
+terraform -chdir=infra/terraform init -backend=false
+terraform -chdir=infra/terraform test
+```
