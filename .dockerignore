@@ -7,7 +7,6 @@
 !DatabaseSetup
 DatabaseSetup/*
 !DatabaseSetup/migrations
-!certificates
 
 # Local builds, logs and settings. The settings files hold secrets.
 **/bin

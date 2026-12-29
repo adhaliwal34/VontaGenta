@@ -52,7 +52,7 @@ jobs:
             echo "::error::That isn't the full ID of a commit on main."
             exit 1
           fi
-          if ! git cat-file -e "$COMMIT:certificates/aws-rds-eu-west-2.pem"; then
+          if ! git cat-file -e "$COMMIT:src/certificates/aws-rds-eu-west-2.pem"; then
             echo "::error::That commit is from before the app worked on AWS."
             exit 1
           fi
