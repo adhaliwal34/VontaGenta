@@ -78,8 +78,19 @@ terraform -chdir=infra/terraform output -raw next_steps
 ```
 
 1. Start the migrations job. Until it has finished, most pages show an error.
-2. Check that it says `Succeeded`. That can take a few minutes. If it says `Failed`, look at
-   the [logs](#logs). It's safe to start it again.
+
+   ```bash
+   az containerapp job start --name caj-vontagenta-review --resource-group rg-vontagenta-review
+   ```
+
+2. Check that it worked. Repeat this until it says `Succeeded`, which can take a few minutes:
+
+   ```bash
+   az containerapp job execution list --name caj-vontagenta-review --resource-group rg-vontagenta-review --query "[].properties.status" --output tsv
+   ```
+
+   It shows one line for each time you started the job. If it says `Failed`, look at the
+   [logs](#logs). It's safe to start it again.
 3. Open the app's address, and wait for the page to appear.
 4. Create a user. The command runs inside the app's container, so the app must be running: if it says
    there's no replica, open the address again. It asks for an email address, a name, a time zone and a
@@ -144,6 +155,10 @@ ContainerAppSystemLogs | order by TimeGenerated desc | project TimeGenerated, Lo
 
 The first has the app's and the migrations' own messages. The second has Azure's, for example if a
 container didn't start.
+
+Errors from before you ran the migrations are expected, such as `password authentication failed for user
+"vonta_genta_app_user"`. The app starts as soon as Azure creates it, before its database and role exist.
+No password is involved: PostgreSQL gives the same message when a role doesn't exist.
 
 ## Costs
 
