@@ -117,20 +117,21 @@ can't send email. It can't start without this step.
 
 The bootstrap made the group. In the AWS console, still as an administrator:
 
-1. Open **IAM > Users > Create user** and choose a name, such as `test-deployer`.
+1. Open **IAM > Users > Create user** and choose a name, for example `vontagenta-deployer`.
 2. Tick the box that gives them access to the AWS Management Console, and set a password.
 3. Under **Permissions**, choose **Add user to group** and tick `vontagenta-test-deployers`. Add nothing else.
 4. Create the user and note the sign-in address, which includes the account ID.
 5. Open the user's **Security credentials** and assign an MFA device. Don't create an access key.
 
 Then sign in as the deployer. Use a separate or private browser window, or the browser may pick the
-administrator you're already signed in as:
+administrator you're already signed in as. `--profile` is only what your computer calls this sign-in. It
+doesn't have to match the user's name, but it's easier to follow if it does:
 
 ```bash
 aws login --profile vontagenta-deployer --region eu-west-2
 ```
 
-Make this terminal use it, and check that the answer ends with `user/test-deployer`:
+Make this terminal use it, and check that the answer ends with `user/vontagenta-deployer`:
 
 ```bash
 export AWS_PROFILE=vontagenta-deployer
