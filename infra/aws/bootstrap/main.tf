@@ -15,7 +15,7 @@ locals {
 
   # The start of the ARNs in each service
   arn = {
-    for service in ["ecs", "logs", "rds", "rds-db", "secretsmanager"] :
+    for service in ["ec2", "ecs", "logs", "rds", "rds-db", "secretsmanager"] :
     service => "arn:aws:${service}:${local.region}:${var.account_id}"
   }
 }
