@@ -6,7 +6,7 @@ using System.Text;
 using Amazon;
 using Amazon.Runtime;
 using VontaGenta.Data;
-using VontaGenta.Migrations;
+using VontaGenta.Migrations.Aws;
 
 namespace VontaGenta.DbTests
 {

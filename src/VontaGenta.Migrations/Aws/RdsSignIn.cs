@@ -3,7 +3,7 @@ using Amazon.RDS.Util;
 using Amazon.Runtime;
 using Npgsql;
 
-namespace VontaGenta.Migrations
+namespace VontaGenta.Migrations.Aws
 {
     /// <summary>
     /// Signs in to Amazon RDS with an IAM token in place of a password. In Azure the server is

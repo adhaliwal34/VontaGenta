@@ -5,6 +5,7 @@ using Azure.Identity;
 using DbUp.Engine.Output;
 using Npgsql;
 using VontaGenta.Migrations;
+using VontaGenta.Migrations.Aws;
 
 // Only read from the environment, so the owner's password isn't in a file or on
 // the command line, where other processes could see it.
@@ -52,7 +53,7 @@ try
     {
         connectionString = RdsSignIn.AddToken(connectionString, new GenericContainerCredentials(), RegionEndpoint.GetBySystemName(awsRegion));
         RdsSignIn.TurnOffPassword(connectionString, Environment.GetEnvironmentVariable(MasterPasswordVariable));
-        FirstTimeSetup.RunOnRds(connectionString);
+        AwsFirstTimeSetup.Run(connectionString);
         Console.WriteLine("The database and the app's role are ready.");
     }
 
