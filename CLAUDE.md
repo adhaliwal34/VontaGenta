@@ -27,7 +27,7 @@ Use current C# features (the SDK in `global.json` sets the language version), fo
 
 The schema and seed data are the numbered scripts in [DatabaseSetup/migrations](DatabaseSetup/migrations). `dotnet run --project src/VontaGenta.Migrations` applies the ones a database hasn't had, using DbUp. It connects with `VONTA_MIGRATIONS_CONNECTION_STRING`, as the role that owns the tables. Development, the tests, CI and Azure all build the database this way.
 
-In the pipeline's Azure environments it also signs in with a managed identity (`VONTA_MIGRATIONS_CLIENT_ID`) and creates the database and the app's role if they're missing (`VONTA_MIGRATIONS_APP_OBJECT_ID`, in `FirstTimeSetup.cs`). The role's rights there, and in the copy for AWS (`Aws/AwsFirstTimeSetup.cs`), must match `DatabaseSetup/02-app-user.sql`.
+In the pipeline's Azure environments it also signs in with a managed identity (`VONTA_MIGRATIONS_CLIENT_ID`) and creates the database and the app's role if they're missing (`VONTA_MIGRATIONS_APP_OBJECT_ID`, in `FirstTimeSetup.cs`). The role's rights there must match `DatabaseSetup/02-app-user.sql`.
 
 - Change the schema by adding the next script, named like `0003_add_client_notes.sql`. Never edit, rename or delete one that's on `main`, because databases that have run it won't get the change. CI fails if you do. To fix a mistake, add another script.
 - Don't put `BEGIN` or `COMMIT` in a script. Each one runs in its own transaction.
