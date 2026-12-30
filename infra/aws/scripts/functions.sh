@@ -25,7 +25,7 @@ check_account() {
   local expected actual
   if ! expected=$(terraform -chdir="$folder/bootstrap" output -raw account_id 2> /dev/null) ||
     [[ ! "$expected" =~ ^[0-9]{12}$ ]]; then
-    echo "Can't read the bootstrap's state. Check that you're signed in to AWS, and that you've run the bootstrap on this machine (see infra/aws/README.md)." >&2
+    echo "Can't read the bootstrap's state. Check that you're signed in to AWS, and that the bootstrap is set up on this machine (see infra/aws/README.md)." >&2
     return 1
   fi
   actual=$(aws sts get-caller-identity --query Account --output text) || return 1

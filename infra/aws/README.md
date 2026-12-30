@@ -46,9 +46,20 @@ The differences that matter:
 
 ## How access works
 
-You sign in as an administrator of the account, and the scripts and Terraform use that sign-in. Use one that
-expires, such as IAM Identity Center (`aws configure sso`), rather than an access key, and never put a key in
-this repo. The scripts stop if you're signed in to a different account from the bootstrap's.
+Two kinds of people use this:
+
+| Who | Can | Can't |
+| --- | --- | --- |
+| An administrator | Do everything, including the bootstrap, the secrets and [creating a user](#create-a-user) in the app | |
+| A deployer, in the group `vontagenta-test-deployers` | Create, deploy to and destroy test, and read its logs | Read secrets, or change roles, users or the bootstrap |
+
+Only the bootstrap needs an administrator, because it creates roles. After that, use a
+[deployer](#4-add-a-deployer) for everyday work. A deployer chooses what runs in the containers, and so could
+reach test's database and secrets that way. Only add someone you'd trust with those.
+
+Both should sign in with `aws login`, which gives the AWS CLI and Terraform a temporary sign-in. Don't create
+an access key, and never put one in this repo. The scripts stop if you're signed in to a different account
+from the bootstrap's.
 
 What runs in AWS has only the access it needs:
 
@@ -65,7 +76,7 @@ You need an AWS account, best one that's used for nothing else, and to be signed
 it. You also need:
 
 - [Terraform](https://developer.hashicorp.com/terraform/install) 1.16 or later
-- the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)
+- the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) 2.32 or later
 - `git`, `curl`, [`jq`](https://jqlang.org/download/) and a bash shell (Git Bash on Windows)
 
 Run the commands from the repo root.
@@ -102,7 +113,40 @@ bash infra/aws/scripts/set-secrets.sh test
 Press Enter at each question to save placeholders. The app runs with them, but nobody can register and it
 can't send email. It can't start without this step.
 
+### 4. Add a deployer
+
+The bootstrap made the group. In the AWS console, still as an administrator:
+
+1. Open **IAM > Users > Create user** and choose a name, such as `test-deployer`.
+2. Tick the box that gives them access to the AWS Management Console, and set a password.
+3. Under **Permissions**, choose **Add user to group** and tick `vontagenta-test-deployers`. Add nothing else.
+4. Create the user and note the sign-in address, which includes the account ID.
+5. Open the user's **Security credentials** and assign an MFA device. Don't create an access key.
+
+Then sign in as the deployer. Use a separate or private browser window, or the browser may pick the
+administrator you're already signed in as:
+
+```bash
+aws login --profile vontagenta-deployer --region eu-west-2
+```
+
+Make this terminal use it, and check that the answer ends with `user/test-deployer`:
+
+```bash
+export AWS_PROFILE=vontagenta-deployer
+aws sts get-caller-identity
+```
+
+The sign-in lasts up to 12 hours. On another computer, the deployer also needs the bootstrap's `backend.tf`
+(step 2), and to run this once with the bucket's name:
+
+```bash
+terraform -chdir=infra/aws/bootstrap init -backend-config="bucket=NAME"
+```
+
 ## Create, deploy and destroy
+
+Sign in as a deployer or an administrator first.
 
 ```bash
 bash infra/aws/scripts/test-environment.sh create
@@ -132,7 +176,8 @@ first if something went wrong.
 
 ### Create a user
 
-With placeholder secrets nobody can register, so create a user yourself. You need the AWS CLI's
+With placeholder secrets nobody can register, so create a user yourself, signed in as
+an administrator. You need the AWS CLI's
 [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html):
 
 ```bash
@@ -186,7 +231,7 @@ New costs take up to a day to appear.
 ## If the first run fails
 
 - **`AccessDenied` or `not authorized to perform`**: the message names the action and the role. If it's
-  your own sign-in, it isn't an administrator. If it's one of the roles above, add the action to it in
+  the deployer, add the action in [deployers.tf](bootstrap/deployers.tf), or use an administrator for now. If it's one of the roles above, add the action to it in
   [containers.tf](bootstrap/containers.tf), limited to the same resources as the actions around it,
   update the list in [access.tftest.hcl](bootstrap/tests/access.tftest.hcl) if you add a
   statement, and apply the bootstrap again.
@@ -199,7 +244,7 @@ New costs take up to a day to appear.
 
 ## Remove everything
 
-Destroy test first. Then remove `prevent_destroy` from [state.tf](bootstrap/state.tf), move the
+Destroy test first, and delete any users in the deployers' group. Then remove `prevent_destroy` from [state.tf](bootstrap/state.tf), move the
 bootstrap's state back to your machine by deleting `backend.tf` and running `init -migrate-state`, empty
 the bucket, including old versions, and run `destroy` in the bootstrap. The secret stays recoverable for
 7 days, without charge.

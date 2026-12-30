@@ -10,8 +10,8 @@
 # "deploy" uses the images that CI published for a commit on main: the latest, if
 # you don't choose one.
 #
-# Needs: terraform, jq, git, curl, and aws (signed in as an administrator, after
-# running the bootstrap on this machine).
+# Needs: terraform, jq, git, curl, and aws (signed in as a deployer or an
+# administrator, after setting up the bootstrap on this machine).
 set -euo pipefail
 
 ENVIRONMENT="test"
