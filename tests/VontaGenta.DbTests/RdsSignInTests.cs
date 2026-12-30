@@ -27,7 +27,7 @@ namespace VontaGenta.DbTests
             using var server = new TcpListener(IPAddress.Loopback, 0);
             server.Start();
             var port = ((IPEndPoint)server.LocalEndpoint).Port;
-            await using var dataSource = DatabaseConnection.CreateRdsDataSource(
+            await using var dataSource = RdsConnection.CreateDataSource(
                 $"Host=127.0.0.1;Port={port};Username=app;Database=vonta;SSL Mode=Disable;GSS Encryption Mode=Disable", _credentials, RegionEndpoint.EUWest2);
 
             var password = ReceivePassword(server, TestContext.Current.CancellationToken);

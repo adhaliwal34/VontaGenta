@@ -25,7 +25,12 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 // Add services to the container.
-builder.Services.AddDatabaseServices();
+// Set only in AWS. Everywhere else, including Azure, uses AddDatabaseServices.
+var awsRegion = builder.Configuration["Database:AwsRegion"];
+if (string.IsNullOrEmpty(awsRegion))
+    builder.Services.AddDatabaseServices();
+else
+    builder.Services.AddAwsDatabaseServices(awsRegion);
 
 builder.Services.AddDataProtectionServices();
 
