@@ -1,6 +1,6 @@
 using System.Data;
+using System.Data.Common;
 using System.Globalization;
-using Npgsql;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 
@@ -283,7 +283,7 @@ namespace VontaGenta.Services
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
                 throw;
             }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            catch (DbException ex) when (ex.SqlState == SqlStates.ForeignKeyViolation)
             {
                 // The project doesn't exist or is in another org.
                 _logger.LogWarning(ex, "Timesheet {TimesheetId} can't be updated because its project is missing", updatedTimesheet.ID);

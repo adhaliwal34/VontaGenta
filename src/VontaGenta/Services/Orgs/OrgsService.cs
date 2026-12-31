@@ -1,5 +1,5 @@
 using System.Data;
-using Npgsql;
+using System.Data.Common;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Mapping;
@@ -229,7 +229,7 @@ namespace VontaGenta.Services
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
                 throw;
             }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            catch (DbException ex) when (ex.SqlState == SqlStates.ForeignKeyViolation)
             {
                 _logger.LogWarning(ex, "User {NewAdminUserId} can't be the admin of org {OrgId} because they aren't a member", newAdminUserId, id);
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
@@ -323,7 +323,7 @@ namespace VontaGenta.Services
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
                 throw;
             }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            catch (DbException ex) when (ex.SqlState == SqlStates.ForeignKeyViolation)
             {
                 _logger.LogWarning(ex, "User {MemberUserId} can't have the finance role in org {OrgId} because they aren't a member", memberUserId, id);
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
@@ -380,7 +380,7 @@ namespace VontaGenta.Services
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
                 throw;
             }
-            catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.RestrictViolation or PostgresErrorCodes.ForeignKeyViolation)
+            catch (DbException ex) when (ex.SqlState is SqlStates.RestrictViolation or SqlStates.ForeignKeyViolation)
             {
                 // Postgres 18 reports a delete blocked by ON DELETE RESTRICT as a restrict violation.
                 // Earlier versions report a foreign key violation.

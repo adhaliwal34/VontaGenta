@@ -1,5 +1,5 @@
 using System.Data;
-using Npgsql;
+using System.Data.Common;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 
@@ -180,7 +180,7 @@ namespace VontaGenta.Services
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
                 throw;
             }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            catch (DbException ex) when (ex.SqlState == SqlStates.ForeignKeyViolation)
             {
                 // The currency doesn't exist. A missing project inserts nothing instead.
                 _logger.LogWarning(ex, "Revenue for user {UserId} refers to a missing currency {CurrencyId}", userId, revenue.CurrencyID);
@@ -251,7 +251,7 @@ namespace VontaGenta.Services
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
                 throw;
             }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            catch (DbException ex) when (ex.SqlState == SqlStates.ForeignKeyViolation)
             {
                 // The currency doesn't exist, or the project doesn't exist or is in another org.
                 _logger.LogWarning(ex, "Revenue {RevenueId} can't be updated because its project or currency is missing", updatedRevenue.ID);

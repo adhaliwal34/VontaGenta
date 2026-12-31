@@ -1,5 +1,5 @@
 using System.Data;
-using Npgsql;
+using System.Data.Common;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Mapping;
@@ -139,7 +139,7 @@ namespace VontaGenta.Services
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
                 throw;
             }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            catch (DbException ex) when (ex.SqlState == SqlStates.ForeignKeyViolation)
             {
                 // The currency doesn't exist. A missing project or category inserts nothing instead.
                 _logger.LogWarning(ex, "Cost entry for user {UserId} refers to a missing currency {CurrencyId}", userId, costEntry.CurrencyID);
@@ -203,7 +203,7 @@ namespace VontaGenta.Services
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
                 throw;
             }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            catch (DbException ex) when (ex.SqlState == SqlStates.ForeignKeyViolation)
             {
                 // The currency doesn't exist, or the project or category doesn't exist or is in another org.
                 _logger.LogWarning(ex, "Cost entry {CostEntryId} can't be updated because its project, category or currency is missing", costEntry.ID);
