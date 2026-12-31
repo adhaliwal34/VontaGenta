@@ -159,11 +159,14 @@ check_page() {
   echo "$1 works"
 }
 
-# Without HTTPS there must be a redirect to it, or no answer. AWS chooses which.
+# Without HTTPS there must be a redirect to it, an error or no answer. AWS chooses
+# which, but doesn't listen for plain HTTP at the moment. A proxy on your own
+# network may then answer with an error such as 503. The app itself has just
+# worked with HTTPS, so it would have answered 200.
 check_https_only() {
   local answer
   answer=$(curl --silent --output "$discard" --max-time 10 --write-out '%{http_code} %{redirect_url}' \
     "http://${1#https://}/health/live") || true
   echo "Without HTTPS: ${answer:-no answer}"
-  [[ "$answer" == "000"* || "$answer" == 30[1278]" https://"* || "$answer" == 4* ]]
+  [[ "$answer" == "000"* || "$answer" == 30[1278]" https://"* || "$answer" == [45]* ]]
 }
