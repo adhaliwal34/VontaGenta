@@ -8,7 +8,7 @@ namespace VontaGenta.Entities
         public int ID { get; set; }
         public string ToUserID { get; set; }
         [JsonIgnore]
-        public virtual AppUser ToUser { get; set; }
+        public virtual ApplicationUser ToUser { get; set; }
         public int OrgID { get; set; }
         [JsonIgnore]
         public virtual Org Org { get; set; }

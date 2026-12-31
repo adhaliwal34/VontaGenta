@@ -11,7 +11,7 @@ namespace VontaGenta.Entities
         public AppActions Action { get; set; }
         public DateTime EntryTimestamp { get; set; }
         public string AppUserID { get; set; }
-        public virtual AppUser AppUser { get; set; }
+        public virtual ApplicationUser AppUser { get; set; }
         public string Json { get; set; }
     }
 }

@@ -19,7 +19,7 @@ namespace VontaGenta.Data
             var parameters = new { OrgId = activeOrgId, AppUserId = userId, FromDate = fromDate, ToDate = toDate };
             var sql = @"SELECT
                     timesheets.*
-                    ,aspnetusers.*
+                    ,aspnetusers.id, aspnetusers.firstnames, aspnetusers.lastname
                     ,projects.*
                     ,clients.*
                     ,orgs.*
@@ -40,7 +40,7 @@ namespace VontaGenta.Data
                 transaction: Transaction
             );
 
-            return (await Connection.QueryAsync<Timesheet, AppUser, Project, Client, Org, Timesheet>(command, (timesheet, appUser, project, client, org) =>
+            return (await Connection.QueryAsync<Timesheet, ApplicationUser, Project, Client, Org, Timesheet>(command, (timesheet, appUser, project, client, org) =>
             {
                 client.Org = org;
                 project.Client = client;
@@ -101,7 +101,7 @@ namespace VontaGenta.Data
             var parameters = new { Id = id };
             var sql = @"SELECT
                     timesheets.*
-                    ,aspnetusers.*
+                    ,aspnetusers.id, aspnetusers.firstnames, aspnetusers.lastname
                     ,projects.*
                     ,clients.*
                     ,orgs.*
@@ -120,7 +120,7 @@ namespace VontaGenta.Data
                 transaction: Transaction
             );
 
-            return (await Connection.QueryAsync<Timesheet, AppUser, Project, Client, Org, Timesheet>(command, (timesheet, appUser, project, client, org) =>
+            return (await Connection.QueryAsync<Timesheet, ApplicationUser, Project, Client, Org, Timesheet>(command, (timesheet, appUser, project, client, org) =>
             {
                 timesheet.User = appUser;
                 client.Org = org;

@@ -18,7 +18,7 @@ namespace VontaGenta.Data
             var parameters = new { OrgId = activeOrgId };
             var sql = @"SELECT
                     projects.*
-                    ,aspnetusers.*
+                    ,aspnetusers.id, aspnetusers.firstnames, aspnetusers.lastname
                     ,clients.*
                     ,orgs.*
                     FROM projects
@@ -35,7 +35,7 @@ namespace VontaGenta.Data
                 transaction: Transaction
             );
 
-            return (await Connection.QueryAsync<Project, AppUser, Client, Org, Project>(command, (project, appUser, client, org) =>
+            return (await Connection.QueryAsync<Project, ApplicationUser, Client, Org, Project>(command, (project, appUser, client, org) =>
             {
                 project.User = appUser;
                 client.Org = org;
@@ -67,7 +67,7 @@ namespace VontaGenta.Data
             var parameters = new { Id = id };
             var sql = @"SELECT
                     projects.*
-                    ,aspnetusers.*
+                    ,aspnetusers.id, aspnetusers.firstnames, aspnetusers.lastname
                     ,clients.*
                     ,orgs.*
                     FROM projects
@@ -83,7 +83,7 @@ namespace VontaGenta.Data
                 transaction: Transaction
             );
 
-            return (await Connection.QueryAsync<Project, AppUser, Client, Org, Project>(command, (project, appUser, client, org) =>
+            return (await Connection.QueryAsync<Project, ApplicationUser, Client, Org, Project>(command, (project, appUser, client, org) =>
             {
                 project.User = appUser;
                 client.Org = org;

@@ -13,7 +13,7 @@ namespace VontaGenta.Entities
         public DateTime EndDate { get; set; }
         public string AppUserID { get; set; }
         [JsonIgnore]
-        public virtual AppUser User { get; set; }
+        public virtual ApplicationUser User { get; set; }
         public int ClientID { get; set; }
         [JsonIgnore]
         public virtual Client Client { get; set; }

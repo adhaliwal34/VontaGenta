@@ -18,7 +18,7 @@ namespace VontaGenta.Data
             var parameters = new { OrgId = activeOrgId, EntryDate = appDate };
             var sql = @"SELECT
                     revenues.*
-                    ,aspnetusers.*
+                    ,aspnetusers.id, aspnetusers.firstnames, aspnetusers.lastname
                     ,currencies.*
                     ,projects.*
                     ,clients.*
@@ -40,7 +40,7 @@ namespace VontaGenta.Data
                 transaction: Transaction
             );
 
-            return (await Connection.QueryAsync<Revenue, AppUser, Currency, Project, Client, Org, Revenue>(command, (revenue, appUser, currency, project, client, org) =>
+            return (await Connection.QueryAsync<Revenue, ApplicationUser, Currency, Project, Client, Org, Revenue>(command, (revenue, appUser, currency, project, client, org) =>
             {
                 client.Org = org;
                 project.Client = client;
@@ -76,7 +76,7 @@ namespace VontaGenta.Data
             var sql = @"SELECT
                     revenues.*
                     ,projects.*
-                    ,aspnetusers.*
+                    ,aspnetusers.id, aspnetusers.firstnames, aspnetusers.lastname
                     ,currencies.*
                     FROM revenues
                     INNER JOIN projects ON projects.id = revenues.projectid
@@ -92,7 +92,7 @@ namespace VontaGenta.Data
                 transaction: Transaction
             );
 
-            return (await Connection.QueryAsync<Revenue, Project, AppUser, Currency, Revenue>(command, (revenue, project, appUser, currency) =>
+            return (await Connection.QueryAsync<Revenue, Project, ApplicationUser, Currency, Revenue>(command, (revenue, project, appUser, currency) =>
             {
                 revenue.User = appUser;
                 revenue.Project = project;

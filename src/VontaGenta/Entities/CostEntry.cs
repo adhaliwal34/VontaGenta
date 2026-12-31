@@ -18,7 +18,7 @@ namespace VontaGenta.Entities
         public virtual Currency Currency { get; set; }
         public string AppUserID { get; set; }
         [JsonIgnore]
-        public virtual AppUser User { get; set; }
+        public virtual ApplicationUser User { get; set; }
         public int ProjectID { get; set; }
         [JsonIgnore]
         public virtual Project Project { get; set; }
