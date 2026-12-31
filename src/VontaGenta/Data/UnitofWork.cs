@@ -1,5 +1,6 @@
 using System.Data;
 using Dapper;
+using Microsoft.AspNetCore.Identity;
 using Npgsql;
 
 namespace VontaGenta.Data
@@ -7,6 +8,7 @@ namespace VontaGenta.Data
     public class UnitOfWork : IUnitOfWork, IAsyncDisposable
     {
         private readonly ILogger<UnitOfWork> _logger;
+        private readonly Lazy<IApplicationUsersRepo> _lazyApplicationUsers;
         private readonly Lazy<IClientsRepo> _lazyClients;
         private readonly Lazy<IProjectsRepo> _lazyProjects;
         private readonly Lazy<ICostEntriesRepo> _lazyCostEntries;
@@ -27,6 +29,7 @@ namespace VontaGenta.Data
         public NpgsqlConnection Connection => _connection ?? throw new InvalidOperationException("Connection not found");
         public NpgsqlTransaction? Transaction => _transaction;
 
+        public IApplicationUsersRepo ApplicationUsers => _lazyApplicationUsers.Value;
         public IClientsRepo Clients => _lazyClients.Value;
         public IProjectsRepo Projects => _lazyProjects.Value;
         public ICostEntriesRepo CostEntries => _lazyCostEntries.Value;
@@ -41,12 +44,16 @@ namespace VontaGenta.Data
         public IUserOrgsRepo UserOrgs => _lazyUserOrgs.Value;
 
         public UnitOfWork(NpgsqlDataSource dataSource,
-            ILoggerFactory loggerFactory)
+            ILoggerFactory loggerFactory,
+            ILookupNormalizer lookupNormalizer)
         {
             _connection = dataSource.CreateConnection();
             _logger = loggerFactory.CreateLogger<UnitOfWork>();
 
             // Lazy instantiation — repo only created when .Value is first accessed
+            _lazyApplicationUsers = new Lazy<IApplicationUsersRepo>(() =>
+                new ApplicationUsersRepo(this, lookupNormalizer, loggerFactory.CreateLogger<ApplicationUsersRepo>()));
+
             _lazyClients = new Lazy<IClientsRepo>(() =>
                 new ClientsRepo(this, loggerFactory.CreateLogger<ClientsRepo>()));
 
