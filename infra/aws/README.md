@@ -4,9 +4,9 @@ This creates a test environment on AWS, releases the app to it, and removes it a
 machine. GitHub Actions has no part in it and can't sign in to AWS. It's separate from the
 [Azure pipeline](../pipeline/README.md), and shares only the app's container images with it.
 
-**It hasn't been run on a real AWS account yet.** It has passed its offline tests, and a local
-imitation of AWS accepted everything except the web app itself, which that imitation doesn't support.
-Expect the first run to need a fix or two. The likeliest cause is a [missing permission](#if-the-first-run-fails).
+It was first run on a real AWS account on 31 December 2026, from Windows. A deployer created the
+environment, deployed to it and destroyed it, and registration and email worked. If something fails for you,
+see [If a command fails](#if-a-command-fails).
 
 - [bootstrap](bootstrap): the one-off set-up. It stays when you destroy the environment.
 - [environment](environment): the AWS resources of the environment, in [modules/environment](modules/environment).
@@ -204,15 +204,16 @@ bash infra/aws/scripts/create-user.sh test
 
 ## How long it takes
 
-Each command ends with how long it took, and Terraform shows the time for each resource. These are
-**estimates** until the first run:
+Each command ends with how long it took, and Terraform shows the time for each resource. For `create`
+and `destroy` that includes how long you take to answer `yes`. These are from the first run, and leave out a
+long wait for that answer in `create`:
 
-| | AWS (estimated) | Azure (from its READMEs) |
+| | AWS | Azure (from its READMEs) |
 | --- | --- | --- |
-| Create | 10-15 minutes | About 20 minutes, with the migrations |
-| Deploy and check | 8-12 minutes | |
-| Destroy | 8-15 minutes | About 30 minutes |
-| **A whole test run** | **30-40 minutes** | **About 45 minutes** |
+| Create | About 14 minutes | About 20 minutes, with the migrations |
+| Deploy and check | About 10 minutes | |
+| Destroy | About 10 minutes | About 30 minutes |
+| **A whole test run** | **About 35 minutes** | **About 45 minutes** |
 
 PostgreSQL takes the longest to create, and the web app has to wait for it. AWS sends a new version only a
 few visitors at first, which slows down each deployment.
@@ -246,7 +247,7 @@ cent for the state bucket. The roles and the budget are free.
 To see what you've really spent, open **Billing and Cost Management > Cost Explorer** in the AWS console.
 New costs take up to a day to appear.
 
-## If the first run fails
+## If a command fails
 
 - **`AccessDenied` or `not authorized to perform`**: the message names the action and the role. If it's
   the deployer, add the action in [deployers.tf](bootstrap/deployers.tf), or use an administrator for now. If it's one of the roles above, add the action to it in
