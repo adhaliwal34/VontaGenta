@@ -1,5 +1,4 @@
 using System.Data;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using VontaGenta.Data;
@@ -18,13 +17,11 @@ namespace VontaGenta.Tests
 
         private readonly Mock<IUnitOfWork> _unitOfWork = new();
         private readonly Mock<ILogger<OrgInvitesService>> _logger = new();
-        private readonly Mock<UserManager<AppUser>> _userManager = new(
-            Mock.Of<IUserStore<AppUser>>(), null!, null!, null!, null!, null!, null!, null!, null!);
         private readonly OrgInvitesService _service;
 
         public OrgInvitesServiceTests()
         {
-            _service = new OrgInvitesService(_userManager.Object, _unitOfWork.Object, _logger.Object);
+            _service = new OrgInvitesService(_unitOfWork.Object, _logger.Object);
 
             // An invite to accept or ignore
             _unitOfWork.Setup(u => u.OrgInvites.GetOrgInvite(InviteId, UserId, It.IsAny<CancellationToken>()))
@@ -37,8 +34,8 @@ namespace VontaGenta.Tests
                 .ReturnsAsync([]);
             _unitOfWork.Setup(u => u.UserOrgs.GetUsersInOrg(OrgId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync([]);
-            _userManager.Setup(m => m.NormalizeEmail(It.IsAny<string>())).Returns((string email) => email);
-            _userManager.Setup(m => m.FindByEmailAsync(InvitedEmail)).ReturnsAsync(new AppUser { Id = InvitedUserId });
+            _unitOfWork.Setup(u => u.ApplicationUsers.GetUserIdsByEmails(new[] { InvitedEmail }, It.IsAny<CancellationToken>()))
+                .ReturnsAsync([InvitedUserId]);
         }
 
         [Fact]
@@ -130,6 +127,40 @@ namespace VontaGenta.Tests
 
             Assert.Equal("Error: Action not allowed", dto.AppError);
             _unitOfWork.Verify(u => u.OrgInvites.SaveOrgInvites(It.IsAny<List<OrgInvite>>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task AddOrgInvitesOnlyInvitesPeopleWhoAreNotMembersOrAlreadyInvited()
+        {
+            _unitOfWork.Setup(u => u.UserOrgs.GetUsersInOrg(OrgId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new UserOrg { AppUserID = "member" }]);
+            _unitOfWork.Setup(u => u.OrgInvites.GetOrgInvites(OrgId, UserId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync([new OrgInvite { ToUserID = "already-invited" }]);
+            _unitOfWork.Setup(u => u.ApplicationUsers.GetUserIdsByEmails(new[] { "a@example.com", " b@example.com" }, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(["member", "already-invited", InvitedUserId]);
+            List<OrgInvite> saved = [];
+            _unitOfWork.Setup(u => u.OrgInvites.SaveOrgInvites(It.IsAny<List<OrgInvite>>(), It.IsAny<CancellationToken>()))
+                .Callback((List<OrgInvite> invites, CancellationToken _) => saved = invites)
+                .ReturnsAsync(1);
+
+            var dto = await _service.AddOrgInvites(OrgId, UserId, "a@example.com, b@example.com", CancellationToken.None);
+
+            Assert.True(dto.IsSuccess);
+            var invite = Assert.Single(saved);
+            Assert.Equal((OrgId, InvitedUserId), (invite.OrgID, invite.ToUserID));
+        }
+
+        [Fact]
+        public async Task AddOrgInvitesLogsAndReturnsAnErrorWhenLookingUpTheEmailsThrows()
+        {
+            var exception = new InvalidOperationException("Database down");
+            _unitOfWork.Setup(u => u.ApplicationUsers.GetUserIdsByEmails(It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(exception);
+
+            var dto = await _service.AddOrgInvites(OrgId, UserId, InvitedEmail, CancellationToken.None);
+
+            Assert.Equal("Error sending invites.", dto.AppError);
+            VerifyLogged(LogLevel.Error, exception);
         }
 
         [Theory]

@@ -87,6 +87,7 @@ Run the statements these produce, databases first.
 | [test_70_redirects_if_no_active_org_on_post_actions.py](test_70_redirects_if_no_active_org_on_post_actions.py) | With the normal user's orgs deactivated, POSTs to each action that needs an active org (create, edit and delete for each feature, plus the org edit, delete, invite, change admin, finance member and leave actions) and checks it redirects to `/Orgs?error=1`. The POST is sent from the logged-in browser with `fetch`, carrying only the antiforgery token from the page's logout form. `SetActiveOrg`, `Orgs/Create` and `AcceptInvite` aren't checked, as they must work without an active org. | `requiresDb`, `activeOrgRedirectOnPostTest` |
 | [test_80_client_pages.py](test_80_client_pages.py) | Clients: the same checks as timesheets. Delete is checked for a client with no projects, one with a project, which must be kept, and one in another org the user belongs to, which must be kept and reported as not found. | `requiresDb` |
 | [test_90_admin_pages.py](test_90_admin_pages.py) | Admin nav link and admin dashboard as the admin user | `requiresDb` |
+| [test_97_deleted_account.py](test_97_deleted_account.py) | Someone whose account is deleted while they're logged in is logged out and sent to the login page, on a page that needs an active org and one that doesn't. Uses HTTP requests instead of a browser. | `requiresDb` |
 
 The markers are registered in [pytest.toml](pytest.toml), which also turns on `--strict-markers`.
 

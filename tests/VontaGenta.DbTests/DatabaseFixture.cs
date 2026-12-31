@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using DbUp.Engine.Output;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging.Abstractions;
 using VontaGenta.Data;
 using VontaGenta.Migrations;
@@ -111,7 +112,7 @@ namespace VontaGenta.DbTests
         public UnitOfWork CreateUnitOfWork()
         {
             SkipIfNotConfigured();
-            return new UnitOfWork(AppDataSource, NullLoggerFactory.Instance);
+            return new UnitOfWork(AppDataSource, NullLoggerFactory.Instance, new UpperInvariantLookupNormalizer());
         }
 
         public void SkipIfNotConfigured()

@@ -73,7 +73,7 @@ namespace VontaGenta.Tests
             {
                 ControllerContext = new ControllerContext { HttpContext = httpContext },
                 TempData = new TempDataDictionary(httpContext, Mock.Of<ITempDataProvider>()),
-                CurrentUser = new AppUser { Id = UserId },
+                CurrentUser = new ApplicationUser { Id = UserId },
                 ActiveOrg = new Org { ID = OrgId, AdminUserID = adminUserId },
             };
         }

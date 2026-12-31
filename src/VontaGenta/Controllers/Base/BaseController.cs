@@ -1,39 +1,40 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using VontaGenta.Entities;
+using VontaGenta.Filters;
 using VontaGenta.Models;
 using VontaGenta.ViewHelpers;
 
 namespace VontaGenta.Controllers
 {
+    [LoadCurrentUser]
     public abstract class BaseController : Controller
     {
         /// <summary>
-        /// The logged-in user, with their time zone. Set by <see cref="Filters.RequireActiveOrgAttribute"/>.
+        /// The logged-in user, with their time zone. Set by <see cref="LoadCurrentUserAttribute"/>.
         /// </summary>
-        protected internal AppUser CurrentUser
+        protected internal ApplicationUser CurrentUser
         {
-            get => field ?? throw new InvalidOperationException(NotSetByFilterMessage(nameof(CurrentUser)));
+            get => field ?? throw new InvalidOperationException(
+                $"{nameof(CurrentUser)} isn't set. Either nobody is logged in, or [LoadCurrentUser] hasn't run.");
             set => field = value;
         }
 
         /// <summary>
-        /// The logged-in user's active org. Set by <see cref="Filters.RequireActiveOrgAttribute"/>.
+        /// The logged-in user's active org. Set by <see cref="RequireActiveOrgAttribute"/>.
         /// </summary>
         protected internal Org ActiveOrg
         {
-            get => field ?? throw new InvalidOperationException(NotSetByFilterMessage(nameof(ActiveOrg)));
+            get => field ?? throw new InvalidOperationException(
+                $"{nameof(ActiveOrg)} isn't set. {GetType().Name} needs [RequireActiveOrg], and the action mustn't have [AllowNoActiveOrg].");
             set => field = value;
         }
 
         /// <summary>
         /// Whether the user is a finance member or the admin of the active org. Set by
-        /// <see cref="Filters.RequireActiveOrgAttribute"/>, and false until then.
+        /// <see cref="RequireActiveOrgAttribute"/>, and false until then.
         /// </summary>
         protected internal bool HasFinanceAccess { get; set; }
-
-        private string NotSetByFilterMessage(string propertyName) =>
-            $"{propertyName} isn't set. {GetType().Name} needs [RequireActiveOrg], and the action mustn't have [AllowNoActiveOrg].";
 
         /// <summary>
         /// Adds a status message to the ones shown at the top of the next page. Does nothing if it's empty.
