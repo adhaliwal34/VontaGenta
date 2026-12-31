@@ -68,7 +68,8 @@ fi
 aws secretsmanager put-secret-value "${secret[@]}" --secret-string "file://$file" >/dev/null
 echo "Saved."
 
-missing="$(jq -r --args '$ARGS.positional - keys | join(" ")' "$folder/settings.json" "${all_names[@]}")"
+# After --args, jq takes a file name as one more value, so the file goes to its input
+missing="$(jq -r --args '$ARGS.positional - keys | join(" ")' "${all_names[@]}" <"$folder/settings.json")"
 if [[ -n "$missing" ]]; then
   echo "Still missing, so the app can't start: $missing"
 fi
