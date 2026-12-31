@@ -2,13 +2,14 @@
 # The deployments choose which image they run.
 
 locals {
-  # What a new environment starts with, until its first deployment. They're the
-  # same images as in Azure's module. The web app starts without its database.
-  # This migrations image can't sign in to RDS, but nothing runs it: a deployment
-  # always chooses its own first.
+  # What a new environment starts with, until its first deployment. They're from
+  # commit 88c711b. The web app starts without its database, but must be able to
+  # read it once the first deployment has run the migrations. If it can't, errors
+  # from its visitors can make AWS cancel that deployment. Nothing runs this
+  # migrations image, because a deployment always chooses its own first.
   first_images = {
-    web        = "ghcr.io/adhaliwal34/vontagenta-web@sha256:4db680007a3d0f6cf98ac7d6af1a8f8c1727e14913ddfadf44fa19020f9f0ad5"
-    migrations = "ghcr.io/adhaliwal34/vontagenta-migrations@sha256:e3d8fd952d4a0e7bfd6bbe26ce9288be26dbc98da69a1783b3043b4ea525ba69"
+    web        = "ghcr.io/adhaliwal34/vontagenta-web@sha256:3ff2a462de528fd7bd97d2f1b49e87b48417cbd0aa790764a501cfa3c277f5bf"
+    migrations = "ghcr.io/adhaliwal34/vontagenta-migrations@sha256:4533b88c403a9a22734ec9eb4dbe1d9f91b6ff3d37b11439b61a316d12ff0532"
   }
 
   # No password: each container signs in with an IAM token instead. The token is

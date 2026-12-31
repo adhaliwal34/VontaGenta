@@ -104,8 +104,8 @@ check_app() {
   fi
 }
 
-# It doesn't ask for /health/ready, because the version that a new environment
-# starts with can't read a database in AWS.
+# It doesn't ask for /health/ready, because if the database is the problem, the
+# previous version can't read it either.
 go_back() {
   local web=$1 previous=$2 address
   trap - INT TERM
