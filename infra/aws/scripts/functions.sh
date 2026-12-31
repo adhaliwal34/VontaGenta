@@ -8,11 +8,13 @@
 folder=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 name="vontagenta-$ENVIRONMENT"
 export AWS_REGION=eu-west-2 AWS_PAGER=""
+discard=/dev/null # Where curl puts pages that nobody reads
 
 # On Windows, the programs end lines with a carriage return, and Git Bash changes
 # arguments that look like paths, such as the names of logs
 if command -v cygpath > /dev/null 2>&1; then
   export MSYS_NO_PATHCONV=1
+  discard=NUL # Without that change, curl can't find /dev/null
   folder=$(cygpath -m "$folder")
   aws() { command aws "$@" | tr -d '\r'; }
   jq() { command jq "$@" | tr -d '\r'; }
@@ -152,7 +154,7 @@ app_address() {
 
 # Stops retrying after 3 minutes, so that a slow failure leaves time to go back
 check_page() {
-  curl --fail --silent --show-error --output /dev/null --max-time 30 \
+  curl --fail --silent --show-error --output "$discard" --max-time 30 \
     --retry 10 --retry-delay 5 --retry-all-errors --retry-max-time 180 "$1" || return 1
   echo "$1 works"
 }
@@ -160,7 +162,7 @@ check_page() {
 # Without HTTPS there must be a redirect to it, or no answer. AWS chooses which.
 check_https_only() {
   local answer
-  answer=$(curl --silent --output /dev/null --max-time 10 --write-out '%{http_code} %{redirect_url}' \
+  answer=$(curl --silent --output "$discard" --max-time 10 --write-out '%{http_code} %{redirect_url}' \
     "http://${1#https://}/health/live") || true
   echo "Without HTTPS: ${answer:-no answer}"
   [[ "$answer" == "000"* || "$answer" == 30[1278]" https://"* || "$answer" == 4* ]]
