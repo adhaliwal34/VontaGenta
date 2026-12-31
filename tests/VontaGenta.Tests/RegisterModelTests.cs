@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using VontaGenta.Areas.Identity.Pages.Account;
-using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Services;
 
@@ -27,9 +26,9 @@ namespace VontaGenta.Tests
             var signInManager = new Mock<SignInManager<AppUser>>(_userManager.Object, Mock.Of<IHttpContextAccessor>(),
                 Mock.Of<IUserClaimsPrincipalFactory<AppUser>>(), null!, null!, null!, null!);
 
-            var timeZones = new Mock<IAppTimeZonesRepo>();
+            var timeZones = new Mock<ITimeZoneListService>();
             timeZones.Setup(r => r.GetTimeZones(It.IsAny<CancellationToken>()))
-                .ReturnsAsync([new AppTimeZone { ID = 4, FriendlyName = "Singapore" }]);
+                .ReturnsAsync(new GetTimeZonesDTO { List = [new AppTimeZone { ID = 4, FriendlyName = "Singapore" }] });
 
             var config = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?> { ["RegistrationEnabled"] = "true" })

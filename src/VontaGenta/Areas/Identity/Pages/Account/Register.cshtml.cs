@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.WebUtilities;
 using VontaGenta.Entities;
-using VontaGenta.Data;
 using VontaGenta.Services;
 using System.ComponentModel.DataAnnotations;
 using System.Text;
@@ -26,8 +25,7 @@ namespace VontaGenta.Areas.Identity.Pages.Account
         private readonly IEmailService _emailService;
         private readonly IConfiguration _config;
         private readonly IHcaptchaService _hcaptchaService;
-        // Accessing the repo directly. Not using a service. Haven't created a service layer for this.
-        private readonly IAppTimeZonesRepo _appTimeZonesRepo;
+        private readonly ITimeZoneListService _timeZoneListService;
 
         public RegisterModel(
             UserManager<AppUser> userManager,
@@ -37,7 +35,7 @@ namespace VontaGenta.Areas.Identity.Pages.Account
             IEmailService emailService,
             IConfiguration config,
             IHcaptchaService hcaptchaService,
-            IAppTimeZonesRepo appTimeZonesRepo
+            ITimeZoneListService timeZoneListService
             )
         {
             _userManager = userManager;
@@ -48,7 +46,7 @@ namespace VontaGenta.Areas.Identity.Pages.Account
             _emailService = emailService;
             _config = config;
             _hcaptchaService = hcaptchaService;
-            _appTimeZonesRepo = appTimeZonesRepo;
+            _timeZoneListService = timeZoneListService;
         }
 
         /// <summary>
@@ -219,8 +217,8 @@ namespace VontaGenta.Areas.Identity.Pages.Account
         // The time zone list isn't posted back with the form, so load it every time the page is shown.
         private async Task<PageResult> PageWithTimeZones(CancellationToken ct)
         {
-            var timeZones = await _appTimeZonesRepo.GetTimeZones(ct);
-            Input.TimeZonesSelectList = new SelectList(timeZones, "ID", "FriendlyName");
+            var timeZones = await _timeZoneListService.GetTimeZones(ct);
+            Input.TimeZonesSelectList = new SelectList(timeZones.List, "ID", "FriendlyName");
 
             return Page();
         }

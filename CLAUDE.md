@@ -70,7 +70,7 @@ Repos have no try/catch, so every exception reaches the caller. A repo returning
 - Catch in this order: `OperationCanceledException when (ct.IsCancellationRequested)` (roll back and rethrow, without logging), then expected errors as `PostgresException` with a `when` filter on `SqlState` (`LogWarning` and a specific message), then `Exception` (`LogError` and a generic message). Never show the user raw exception text.
 - Log before rolling back, so a failed rollback can't hide the original error.
 - A delete blocked by `ON DELETE RESTRICT` gives `RestrictViolation` on Postgres 18 and `ForeignKeyViolation` on older versions, so catch both. Inserts and updates with a missing parent give `ForeignKeyViolation`.
-- `UserOrgsService.GetActiveOrg` and `OrgsService.GetOrgs` have no catch on purpose, and `AppUserRepo` and `AppTimeZonesRepo` are called without a service. Their errors go to the error page, which doesn't need the database. The `create-user` command catches time zone errors itself.
+- `UserOrgsService.GetActiveOrg`, `OrgsService.GetOrgs` and `TimeZoneListService.GetTimeZones` have no catch on purpose, and `AppUserRepo` is called without a service. Their errors go to the error page, which doesn't need the database. The `create-user` command catches time zone errors itself.
 
 ### Other notes
 - The Data Protection keys, which protect login cookies, form tokens and emailed links, are in the `dataprotectionkeys` table, so that a restarted container doesn't log everyone out. They aren't encrypted. Never show or log that table.

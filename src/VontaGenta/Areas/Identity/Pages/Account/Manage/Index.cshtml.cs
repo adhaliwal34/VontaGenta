@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using VontaGenta.Entities;
-using VontaGenta.Data;
+using VontaGenta.Services;
 using System.ComponentModel.DataAnnotations;
 
 namespace VontaGenta.Areas.Identity.Pages.Account.Manage
@@ -16,16 +16,16 @@ namespace VontaGenta.Areas.Identity.Pages.Account.Manage
     {
         private readonly UserManager<AppUser> _userManager;
         private readonly SignInManager<AppUser> _signInManager;
-        private readonly IAppTimeZonesRepo _appTimeZonesRepo;
+        private readonly ITimeZoneListService _timeZoneListService;
 
         public IndexModel(
             UserManager<AppUser> userManager,
             SignInManager<AppUser> signInManager,
-            IAppTimeZonesRepo appTimeZonesRepo)
+            ITimeZoneListService timeZoneListService)
         {
             _userManager = userManager;
             _signInManager = signInManager;
-            _appTimeZonesRepo = appTimeZonesRepo;
+            _timeZoneListService = timeZoneListService;
         }
 
         /// <summary>
@@ -90,8 +90,8 @@ namespace VontaGenta.Areas.Identity.Pages.Account.Manage
                 TimeZoneId = user.TimeZoneId
             };
 
-            var timeZones = await _appTimeZonesRepo.GetTimeZones(ct);
-            Input.TimeZonesSelectList = new SelectList(timeZones, "ID", "FriendlyName");
+            var timeZones = await _timeZoneListService.GetTimeZones(ct);
+            Input.TimeZonesSelectList = new SelectList(timeZones.List, "ID", "FriendlyName");
         }
 
         public async Task<IActionResult> OnGetAsync(CancellationToken ct)

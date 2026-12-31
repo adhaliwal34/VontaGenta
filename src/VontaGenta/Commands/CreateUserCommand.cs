@@ -1,7 +1,7 @@
 using System.Text;
 using Microsoft.AspNetCore.Identity;
-using VontaGenta.Data;
 using VontaGenta.Entities;
+using VontaGenta.Services;
 
 namespace VontaGenta.Commands
 {
@@ -29,7 +29,7 @@ namespace VontaGenta.Commands
         {
             await using var scope = services.CreateAsyncScope();
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
-            var timeZonesRepo = scope.ServiceProvider.GetRequiredService<IAppTimeZonesRepo>();
+            var timeZoneListService = scope.ServiceProvider.GetRequiredService<ITimeZoneListService>();
             var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(CreateUserCommand));
 
             var email = Prompt("Email");
@@ -45,7 +45,7 @@ namespace VontaGenta.Commands
             List<AppTimeZone> timeZones;
             try
             {
-                timeZones = await timeZonesRepo.GetTimeZones(ct);
+                timeZones = (await timeZoneListService.GetTimeZones(ct)).List;
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
