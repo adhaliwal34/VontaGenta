@@ -1,5 +1,5 @@
 using System.Data;
-using Npgsql;
+using System.Data.Common;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 
@@ -78,7 +78,7 @@ namespace VontaGenta.Services
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
                 throw;
             }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            catch (DbException ex) when (ex.SqlState == SqlStates.ForeignKeyViolation)
             {
                 // The user was made the admin after the org was loaded.
                 _logger.LogWarning(ex, "User {UserId} can't leave org {OrgId} because they are its admin", userId, orgId);

@@ -1,6 +1,6 @@
 using System.Data;
+using System.Data.Common;
 using Microsoft.AspNetCore.Identity;
-using Npgsql;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 
@@ -104,7 +104,7 @@ namespace VontaGenta.Services
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
                 throw;
             }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+            catch (DbException ex) when (ex.SqlState == SqlStates.UniqueViolation)
             {
                 // Someone else invited the same person after the existing invites were loaded.
                 _logger.LogWarning(ex, "Duplicate invite to org {OrgId}", id);
@@ -202,7 +202,7 @@ namespace VontaGenta.Services
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
                 throw;
             }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+            catch (DbException ex) when (ex.SqlState == SqlStates.UniqueViolation)
             {
                 _logger.LogWarning(ex, "User {UserId} accepted invite {OrgInviteId} but is already a member", userId, orgInviteId);
                 await _unitOfWork.RollbackAsync(CancellationToken.None);

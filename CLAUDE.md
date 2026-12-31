@@ -67,7 +67,7 @@ Services return per-operation DTOs (`Services/<Feature>/*DTOs.cs`) with an `AppE
 
 Repos have no try/catch, so every exception reaches the caller. A repo returning null means only "no such row", and 0 only "no rows affected". Services handle the errors:
 - `BeginTransactionAsync` goes inside the `try`.
-- Catch in this order: `OperationCanceledException when (ct.IsCancellationRequested)` (roll back and rethrow, without logging), then expected errors as `PostgresException` with a `when` filter on `SqlState` (`LogWarning` and a specific message), then `Exception` (`LogError` and a generic message). Never show the user raw exception text.
+- Catch in this order: `OperationCanceledException when (ct.IsCancellationRequested)` (roll back and rethrow, without logging), then expected errors as `DbException` with a `when` filter that compares `SqlState` with the codes in `Services/SqlStates.cs` (`LogWarning` and a specific message), then `Exception` (`LogError` and a generic message). Never show the user raw exception text. Services don't refer to Npgsql, so don't catch `PostgresException`.
 - Log before rolling back, so a failed rollback can't hide the original error.
 - A delete blocked by `ON DELETE RESTRICT` gives `RestrictViolation` on Postgres 18 and `ForeignKeyViolation` on older versions, so catch both. Inserts and updates with a missing parent give `ForeignKeyViolation`.
 - `UserOrgsService.GetActiveOrg`, `OrgsService.GetOrgs` and `TimeZoneListService.GetTimeZones` have no catch on purpose, and `AppUserRepo` is called without a service. Their errors go to the error page, which doesn't need the database. The `create-user` command catches time zone errors itself.

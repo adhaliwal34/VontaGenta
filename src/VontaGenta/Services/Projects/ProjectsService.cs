@@ -1,5 +1,5 @@
 using System.Data;
-using Npgsql;
+using System.Data.Common;
 using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Mapping;
@@ -163,7 +163,7 @@ namespace VontaGenta.Services
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
                 throw;
             }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            catch (DbException ex) when (ex.SqlState == SqlStates.ForeignKeyViolation)
             {
                 // The client doesn't exist or is in another org.
                 _logger.LogWarning(ex, "Project {ProjectId} can't be moved to client {ClientId}", project.ID, project.ClientID);
@@ -224,7 +224,7 @@ namespace VontaGenta.Services
                 await _unitOfWork.RollbackAsync(CancellationToken.None);
                 throw;
             }
-            catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.RestrictViolation or PostgresErrorCodes.ForeignKeyViolation)
+            catch (DbException ex) when (ex.SqlState is SqlStates.RestrictViolation or SqlStates.ForeignKeyViolation)
             {
                 // Postgres 18 reports a delete blocked by ON DELETE RESTRICT as a restrict violation.
                 // Earlier versions report a foreign key violation.
