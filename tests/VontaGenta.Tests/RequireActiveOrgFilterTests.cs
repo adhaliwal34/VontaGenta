@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using VontaGenta.Controllers;
-using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Filters;
 using VontaGenta.Services;
@@ -14,40 +13,7 @@ namespace VontaGenta.Tests
 {
     public class RequireActiveOrgFilterTests
     {
-        private readonly Mock<IAppUserRepo> _appUserRepo = new();
         private readonly Mock<IUserOrgsService> _userOrgsService = new();
-
-        public RequireActiveOrgFilterTests()
-        {
-            _appUserRepo.Setup(r => r.GetAppUserAndRelatedFields(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new AppUser { Id = "user-1" });
-        }
-
-        [Fact]
-        public async Task ADatabaseErrorLoadingTheUserIsNotReportedAsAMissingUser()
-        {
-            _appUserRepo.Setup(r => r.GetAppUserAndRelatedFields(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new InvalidOperationException("Database down"));
-            var context = CreateContext();
-
-            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => RunFilter(context));
-
-            Assert.Equal("Database down", thrown.Message);
-            Assert.Null(context.Result);
-        }
-
-        [Fact]
-        public async Task AMissingUserIsReportedAsNotFound()
-        {
-            _appUserRepo.Setup(r => r.GetAppUserAndRelatedFields(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync((AppUser?)null);
-            var context = CreateContext();
-
-            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => RunFilter(context));
-
-            Assert.Equal("Logged in user not found", thrown.Message);
-            Assert.Null(context.Result);
-        }
 
         [Fact]
         public async Task ADatabaseErrorIsNotTurnedIntoTheNoActiveOrgRedirect()
@@ -85,13 +51,13 @@ namespace VontaGenta.Tests
             var httpContext = new DefaultHttpContext
             {
                 RequestServices = new ServiceCollection()
-                    .AddSingleton(_appUserRepo.Object)
                     .AddSingleton(_userOrgsService.Object)
                     .BuildServiceProvider()
             };
             var actionContext = new ActionContext(httpContext, new RouteData(), new ActionDescriptor { EndpointMetadata = [] });
 
-            return new ActionExecutingContext(actionContext, [], new Dictionary<string, object?>(), new TestController());
+            return new ActionExecutingContext(actionContext, [], new Dictionary<string, object?>(),
+                new TestController { CurrentUser = new ApplicationUser { Id = "user-1" } });
         }
 
         private sealed class TestController : BaseController

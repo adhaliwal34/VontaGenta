@@ -1,9 +1,7 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using VontaGenta.Controllers;
-using VontaGenta.Data;
 using VontaGenta.Entities;
 using VontaGenta.Models;
 using VontaGenta.Services;
@@ -18,10 +16,6 @@ namespace VontaGenta.Tests
         {
             const string error = "Error getting invites to orgs.";
 
-            var appUserRepo = new Mock<IAppUserRepo>();
-            appUserRepo.Setup(r => r.GetAppUser(It.IsAny<ClaimsPrincipal>()))
-                .ReturnsAsync(new AppUser { Id = "user-1" });
-
             var orgsService = new Mock<IOrgsService>();
             orgsService.Setup(s => s.GetOrgs("user-1", It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new GetOrgsDTO { ListHasActiveOrg = true });
@@ -32,9 +26,10 @@ namespace VontaGenta.Tests
 
             var httpContext = new DefaultHttpContext();
             using var controller = new OrgsController(orgsService.Object, Mock.Of<IUserOrgsService>(),
-                appUserRepo.Object, invitesService.Object)
+                invitesService.Object)
             {
                 ControllerContext = new ControllerContext { HttpContext = httpContext },
+                CurrentUser = new ApplicationUser { Id = "user-1" },
                 TempData = new TempDataDictionary(httpContext, Mock.Of<ITempDataProvider>()),
             };
 
