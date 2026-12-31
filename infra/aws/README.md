@@ -81,6 +81,22 @@ it. You also need:
 
 Run the commands from the repo root.
 
+Sign in as the administrator. `--profile` is only what your computer calls this sign-in:
+
+```bash
+aws login --profile vontagenta-admin --region eu-west-2
+```
+
+Make this terminal use it, and check that the answer shows the right account and user. Without this,
+Terraform stops with `No valid credential sources found`:
+
+```bash
+export AWS_PROFILE=vontagenta-admin
+aws sts get-caller-identity
+```
+
+The `export` lasts until you close the terminal, so run it again in a new one.
+
 ### 1. Create the resources
 
 Copy [terraform.tfvars.example](bootstrap/terraform.tfvars.example) to
@@ -124,8 +140,8 @@ The bootstrap made the group. In the AWS console, still as an administrator:
 5. Open the user's **Security credentials** and assign an MFA device. Don't create an access key.
 
 Then sign in as the deployer. Use a separate or private browser window, or the browser may pick the
-administrator you're already signed in as. `--profile` is only what your computer calls this sign-in. It
-doesn't have to match the user's name, but it's easier to follow if it does:
+administrator you're already signed in as. The profile doesn't have to match the user's name, but it's
+easier to follow if it does:
 
 ```bash
 aws login --profile vontagenta-deployer --region eu-west-2
@@ -178,7 +194,8 @@ first if something went wrong.
 ### Create a user
 
 With placeholder secrets nobody can register, so create a user yourself, signed in as
-an administrator. You need the AWS CLI's
+an administrator. If this terminal is using the deployer, run `export AWS_PROFILE=vontagenta-admin` first.
+You need the AWS CLI's
 [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html):
 
 ```bash
