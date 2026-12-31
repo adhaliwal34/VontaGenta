@@ -5,7 +5,7 @@ namespace VontaGenta.Data
 {
     public class AppTimeZonesRepo : RepoBase, IAppTimeZonesRepo
     {
-        public AppTimeZonesRepo(IUnitOfWork uow, ILogger<AppTimeZonesRepo> logger)
+        public AppTimeZonesRepo(UnitOfWork uow, ILogger<AppTimeZonesRepo> logger)
             : base(uow, logger)
         {
             Logger.LogInformation("AppTimeZonesRepo instantiated");

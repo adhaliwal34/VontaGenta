@@ -1,5 +1,4 @@
 using System.Data;
-using Npgsql;
 
 namespace VontaGenta.Data
 {
@@ -17,10 +16,6 @@ namespace VontaGenta.Data
         ITimesheetsRepo Timesheets { get; }
         IUserOrgRolesRepo UserOrgRoles { get; }
         IUserOrgsRepo UserOrgs { get; }
-
-        NpgsqlConnection Connection { get; }
-        // Null because not all queries require a transaction
-        NpgsqlTransaction? Transaction { get; }
 
         Task BeginTransactionAsync(IsolationLevel level = IsolationLevel.ReadCommitted, CancellationToken ct = default);
         Task BeginTransactionAsync(int orgId, IsolationLevel level = IsolationLevel.ReadCommitted, CancellationToken ct = default);

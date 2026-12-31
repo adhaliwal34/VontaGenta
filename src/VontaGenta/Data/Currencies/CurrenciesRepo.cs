@@ -6,7 +6,7 @@ namespace VontaGenta.Data
     public class CurrenciesRepo : RepoBase, ICurrenciesRepo
     {
 
-        public CurrenciesRepo(IUnitOfWork uow, ILogger<CurrenciesRepo> logger)
+        public CurrenciesRepo(UnitOfWork uow, ILogger<CurrenciesRepo> logger)
         : base(uow, logger)
         {
             Logger.LogInformation("CurrenciesRepo instantiated");

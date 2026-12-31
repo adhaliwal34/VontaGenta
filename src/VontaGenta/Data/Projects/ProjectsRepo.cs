@@ -1,5 +1,4 @@
 using Dapper;
-using Npgsql;
 using VontaGenta.Entities;
 
 namespace VontaGenta.Data
@@ -8,16 +7,14 @@ namespace VontaGenta.Data
     {
         private const string EntityName = "Project";
 
-        public ProjectsRepo(IUnitOfWork uow, ILogger<ProjectsRepo> logger)
+        public ProjectsRepo(UnitOfWork uow, ILogger<ProjectsRepo> logger)
         : base(uow, logger)
         {
             Logger.LogInformation("ProjectsRepo instantiated");
         }
 
-        public async Task<List<Project>> GetProjectsForOrg(int activeOrgId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<List<Project>> GetProjectsForOrg(int activeOrgId, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var parameters = new { OrgId = activeOrgId };
             var sql = @"SELECT
                     projects.*
@@ -35,7 +32,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return (await Connection.QueryAsync<Project, AppUser, Client, Org, Project>(command, (project, appUser, client, org) =>
@@ -47,10 +44,8 @@ namespace VontaGenta.Data
             })).ToList();
         }
 
-        public async Task<Project?> GetProject(int id, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<Project?> GetProject(int id, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var parameters = new { Id = id };
             var sql = @"SELECT
                     projects.*
@@ -61,16 +56,14 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return (await Connection.QueryAsync<Project>(command)).FirstOrDefault();
         }
 
-        public async Task<Project?> GetProjectAndRelatedFields(int id, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<Project?> GetProjectAndRelatedFields(int id, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var parameters = new { Id = id };
             var sql = @"SELECT
                     projects.*
@@ -87,7 +80,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return (await Connection.QueryAsync<Project, AppUser, Client, Org, Project>(command, (project, appUser, client, org) =>
@@ -99,14 +92,12 @@ namespace VontaGenta.Data
             })).FirstOrDefault();
         }
 
-        public async Task<int> SaveProject(Project project, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> SaveProject(Project project, CancellationToken ct)
         {
             if (project == null)
             {
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             var parameters = new { project.Name, project.Description, project.StartDate, project.EndDate, project.AppUserID, project.ClientID, project.OrgID };
             // Selecting from clients applies the clients RLS policy, so a client
@@ -120,20 +111,18 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);
         }
 
-        public async Task<int> UpdateProject(Project project, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> UpdateProject(Project project, CancellationToken ct)
         {
             if (project == null)
             {
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             var parameters = new { project.ID, project.Name, project.Description, project.StartDate, project.EndDate, project.ClientID };
             var sql = @"UPDATE projects
@@ -144,20 +133,18 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);
         }
 
-        public async Task<int> DeleteProject(Project project, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> DeleteProject(Project project, CancellationToken ct)
         {
             if (project == null)
             {
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             var parameters = new { project.ID };
             var sql = @"DELETE FROM projects WHERE projects.id = @ID;";
@@ -166,7 +153,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);

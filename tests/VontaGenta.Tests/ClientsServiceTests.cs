@@ -31,7 +31,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetClientsForOrgReportsADatabaseError()
         {
-            _clients.Setup(c => c.GetClientsForOrg(OrgId, UserId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _clients.Setup(c => c.GetClientsForOrg(OrgId, UserId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.GetClientsForOrg(OrgId, UserId, CancellationToken.None);
 
@@ -44,7 +44,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetClientReportsADatabaseErrorNotNotFound()
         {
-            _clients.Setup(c => c.GetClientAndRelatedFields(ClientId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _clients.Setup(c => c.GetClientAndRelatedFields(ClientId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.GetClientAndRelatedFields(OrgId, ClientId, CancellationToken.None);
 
@@ -70,7 +70,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task SaveClientRollsBackWhenTheRepoThrows()
         {
-            _clients.Setup(c => c.SaveClient(_client, UserId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _clients.Setup(c => c.SaveClient(_client, UserId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.SaveClient(OrgId, _client, UserId, CancellationToken.None);
 
@@ -82,7 +82,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task UpdateClientRollsBackWhenTheRepoThrows()
         {
-            _clients.Setup(c => c.UpdateClient(_client, UserId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _clients.Setup(c => c.UpdateClient(_client, UserId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.UpdateClient(OrgId, _client, UserId, CancellationToken.None);
 
@@ -94,7 +94,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task DeleteClientRollsBackWhenTheRepoThrows()
         {
-            _clients.Setup(c => c.DeleteClient(ClientId, UserId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _clients.Setup(c => c.DeleteClient(ClientId, UserId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.DeleteClient(OrgId, ClientId, UserId, CancellationToken.None);
 
@@ -107,7 +107,7 @@ namespace VontaGenta.Tests
         public async Task UpdateClientReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's client, so the repo reports no affected rows
-            _clients.Setup(c => c.UpdateClient(_client, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _clients.Setup(c => c.UpdateClient(_client, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.UpdateClient(OrgId, _client, UserId, CancellationToken.None);
 
@@ -118,7 +118,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task DeleteClientReturnsNotFoundWhenNoRowMatches()
         {
-            _clients.Setup(c => c.DeleteClient(ClientId, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _clients.Setup(c => c.DeleteClient(ClientId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.DeleteClient(OrgId, ClientId, UserId, CancellationToken.None);
 
@@ -132,7 +132,7 @@ namespace VontaGenta.Tests
         public async Task DeleteClientExplainsWhenOtherDataBlocksIt(string sqlState)
         {
             var exception = new PostgresException("Database error", "ERROR", "ERROR", sqlState);
-            _clients.Setup(c => c.DeleteClient(ClientId, UserId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(exception);
+            _clients.Setup(c => c.DeleteClient(ClientId, UserId, It.IsAny<CancellationToken>())).ThrowsAsync(exception);
 
             var dto = await _service.DeleteClient(OrgId, ClientId, UserId, CancellationToken.None);
 
@@ -144,7 +144,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetClientsForOrgReturnsTheList()
         {
-            _clients.Setup(r => r.GetClientsForOrg(OrgId, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync([_client]);
+            _clients.Setup(r => r.GetClientsForOrg(OrgId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync([_client]);
 
             var dto = await _service.GetClientsForOrg(OrgId, UserId, CancellationToken.None);
 
@@ -156,7 +156,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetClientReturnsTheClient()
         {
-            _clients.Setup(r => r.GetClientAndRelatedFields(ClientId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_client);
+            _clients.Setup(r => r.GetClientAndRelatedFields(ClientId, It.IsAny<CancellationToken>())).ReturnsAsync(_client);
 
             var dto = await _service.GetClientAndRelatedFields(OrgId, ClientId, CancellationToken.None);
 
@@ -169,7 +169,7 @@ namespace VontaGenta.Tests
         public async Task GetClientReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _clients.Setup(r => r.GetClientAndRelatedFields(ClientId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Client?)null);
+            _clients.Setup(r => r.GetClientAndRelatedFields(ClientId, It.IsAny<CancellationToken>())).ReturnsAsync((Client?)null);
 
             var dto = await _service.GetClientAndRelatedFields(OrgId, ClientId, CancellationToken.None);
 
@@ -179,7 +179,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task SaveClientCommitsAndReportsTheStatus()
         {
-            _clients.Setup(r => r.SaveClient(_client, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _clients.Setup(r => r.SaveClient(_client, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.SaveClient(OrgId, _client, UserId, CancellationToken.None);
 
@@ -202,7 +202,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task UpdateClientCommitsAndReportsTheStatus()
         {
-            _clients.Setup(r => r.UpdateClient(_client, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _clients.Setup(r => r.UpdateClient(_client, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.UpdateClient(OrgId, _client, UserId, CancellationToken.None);
 
@@ -214,7 +214,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task DeleteClientCommitsAndReportsTheStatus()
         {
-            _clients.Setup(r => r.DeleteClient(ClientId, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _clients.Setup(r => r.DeleteClient(ClientId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.DeleteClient(OrgId, ClientId, UserId, CancellationToken.None);
 
@@ -226,7 +226,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task SaveClientReportsWhenNothingIsInserted()
         {
-            _clients.Setup(r => r.SaveClient(_client, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _clients.Setup(r => r.SaveClient(_client, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.SaveClient(OrgId, _client, UserId, CancellationToken.None);
 
@@ -237,7 +237,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task ACancelledRequestIsRolledBackAndRethrown()
         {
-            _clients.Setup(c => c.DeleteClient(ClientId, UserId, It.IsAny<CancellationToken>(), null))
+            _clients.Setup(c => c.DeleteClient(ClientId, UserId, It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new OperationCanceledException());
 
             await Assert.ThrowsAsync<OperationCanceledException>(() =>

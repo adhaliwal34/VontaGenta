@@ -1,5 +1,4 @@
 using Dapper;
-using Npgsql;
 using VontaGenta.Entities;
 
 namespace VontaGenta.Data
@@ -7,17 +6,15 @@ namespace VontaGenta.Data
     public class CostEntriesRepo : RepoBase, ICostEntriesRepo
     {
 
-        public CostEntriesRepo(IUnitOfWork uow, ILogger<CostEntriesRepo> logger)
+        public CostEntriesRepo(UnitOfWork uow, ILogger<CostEntriesRepo> logger)
         : base(uow, logger)
         {
             Logger.LogInformation("CostEntriesRepo instantiated");
         }
 
         // Includes cost entries made by other users in the org.
-        public async Task<int> GetTotalCountCostEntriesForOrg(int activeOrgId, int year, int month, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> GetTotalCountCostEntriesForOrg(int activeOrgId, int year, int month, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var parameters = new { OrgId = activeOrgId, Year = year, Month = month };
             var sql = @"SELECT
                     Count(*)
@@ -30,7 +27,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.QuerySingleAsync<int>(command);
@@ -38,10 +35,8 @@ namespace VontaGenta.Data
 
         // Includes cost entries made by other users in the org.
         // Gets related fields too
-        public async Task<List<CostEntry>> GetCostEntriesForOrg(int activeOrgId, int year, int month, int page, int itemsPerPage, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<List<CostEntry>> GetCostEntriesForOrg(int activeOrgId, int year, int month, int page, int itemsPerPage, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var parameters = new { OrgId = activeOrgId, Year = year, Month = month, Limit = itemsPerPage, Offset = (page - 1) * itemsPerPage };
             var sql = @"SELECT
                     costentries.*
@@ -64,7 +59,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return (await Connection.QueryAsync<CostEntry, AppUser, Category, Currency, Project, CostEntry>(command, (costEntry, appUser, category, currency, project) =>
@@ -77,10 +72,8 @@ namespace VontaGenta.Data
             })).ToList();
         }
 
-        public async Task<CostEntry?> GetCostEntry(int id, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<CostEntry?> GetCostEntry(int id, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var parameters = new { Id = id };
             var sql = @"SELECT
                     costentries.*
@@ -91,16 +84,14 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return (await Connection.QueryAsync<CostEntry>(command)).FirstOrDefault();
         }
 
-        public async Task<CostEntry?> GetCostEntryAndRelatedFields(int id, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<CostEntry?> GetCostEntryAndRelatedFields(int id, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var parameters = new { Id = id };
             var sql = @"SELECT
                     costentries.*
@@ -123,7 +114,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return (await Connection.QueryAsync<CostEntry, AppUser, Project, Client, Org, Category, Currency, CostEntry>(command, (costEntry, appUser, project, client, org, category, currency) =>
@@ -139,14 +130,12 @@ namespace VontaGenta.Data
         }
 
         // Returns the new ID, or 0 if the project or category isn't in the active org.
-        public async Task<int> SaveCostEntry(CostEntry costEntry, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> SaveCostEntry(CostEntry costEntry, CancellationToken ct)
         {
             if (costEntry == null)
             {
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             var parameters = new { costEntry.EntryDate, costEntry.Name, costEntry.Description, costEntry.CategoryID, costEntry.Amount, costEntry.CurrencyID, costEntry.AppUserID, costEntry.ProjectID, costEntry.OrgID };
             // Selecting from projects and costcategories applies their RLS policies, so a
@@ -162,20 +151,18 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.QuerySingleOrDefaultAsync<int>(command);
         }
 
-        public async Task<int> UpdateCostEntry(CostEntry costEntry, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> UpdateCostEntry(CostEntry costEntry, CancellationToken ct)
         {
             if (costEntry == null)
             {
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             // AppUser and org are not modifiable. The composite FKs reject a project
             // or category from another org.
@@ -194,20 +181,18 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);
         }
 
-        public async Task<int> DeleteCostEntry(CostEntry costEntry, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> DeleteCostEntry(CostEntry costEntry, CancellationToken ct)
         {
             if (costEntry == null)
             {
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             var parameters = new { Id = costEntry.ID };
             var sql = @"DELETE FROM costentries WHERE costentries.id = @Id;";
@@ -216,7 +201,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);

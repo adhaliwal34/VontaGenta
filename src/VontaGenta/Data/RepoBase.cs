@@ -4,9 +4,9 @@ namespace VontaGenta.Data
 {
     public abstract class RepoBase
     {
-        private readonly IUnitOfWork _uow;
+        private readonly UnitOfWork _uow;
 
-        protected RepoBase(IUnitOfWork uow, ILogger logger)
+        protected RepoBase(UnitOfWork uow, ILogger logger)
         {
             _uow = uow;
             Logger = logger;

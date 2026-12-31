@@ -37,13 +37,13 @@ namespace VontaGenta.Tests
             _unitOfWork.Setup(u => u.Timesheets).Returns(_timesheets.Object);
             _service = new TimesheetsService(_timeZones.Object, _unitOfWork.Object, _logger.Object);
 
-            _timesheets.Setup(r => r.GetTimesheet(TimesheetId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_timesheet);
+            _timesheets.Setup(r => r.GetTimesheet(TimesheetId, It.IsAny<CancellationToken>())).ReturnsAsync(_timesheet);
         }
 
         [Fact]
         public async Task GetTimesheetsReportsADatabaseError()
         {
-            _timesheets.Setup(r => r.GetTimesheetsForOrgAndUser(OrgId, UserId, _date, _date.AddDays(1).AddSeconds(-1), It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _timesheets.Setup(r => r.GetTimesheetsForOrgAndUser(OrgId, UserId, _date, _date.AddDays(1).AddSeconds(-1), It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.GetTimesheets(OrgId, _date, TimeZoneId, UserId, CancellationToken.None);
 
@@ -102,7 +102,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetTimesheetReportsADatabaseErrorNotNotFound()
         {
-            _timesheets.Setup(r => r.GetTimesheetAndRelatedFields(TimesheetId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _timesheets.Setup(r => r.GetTimesheetAndRelatedFields(TimesheetId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.GetTimesheetAndRelatedFieldsById(OrgId, TimesheetId, TimeZoneId, CancellationToken.None);
 
@@ -128,7 +128,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task SaveTimesheetRollsBackWhenTheRepoThrows()
         {
-            _timesheets.Setup(r => r.SaveTimesheet(_timesheet, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _timesheets.Setup(r => r.SaveTimesheet(_timesheet, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.SaveTimesheet(OrgId, _timesheet, UserId, TimeZoneId, CancellationToken.None);
 
@@ -140,7 +140,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task UpdateTimesheetRollsBackWhenTheRepoThrows()
         {
-            _timesheets.Setup(r => r.UpdateTimesheet(_timesheet, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _timesheets.Setup(r => r.UpdateTimesheet(_timesheet, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.UpdateTimesheet(OrgId, _timesheet, UserId, TimeZoneId, CancellationToken.None);
 
@@ -152,7 +152,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task DeleteTimesheetRollsBackWhenTheRepoThrows()
         {
-            _timesheets.Setup(r => r.DeleteTimesheet(TimesheetId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _timesheets.Setup(r => r.DeleteTimesheet(TimesheetId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.DeleteTimesheet(OrgId, TimesheetId, UserId, CancellationToken.None);
 
@@ -165,7 +165,7 @@ namespace VontaGenta.Tests
         public async Task SaveTimesheetReportsAMissingProject()
         {
             // The repo inserts nothing when the project isn't in the active org
-            _timesheets.Setup(r => r.SaveTimesheet(_timesheet, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _timesheets.Setup(r => r.SaveTimesheet(_timesheet, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.SaveTimesheet(OrgId, _timesheet, UserId, TimeZoneId, CancellationToken.None);
 
@@ -177,7 +177,7 @@ namespace VontaGenta.Tests
         public async Task UpdateTimesheetReturnsNotFoundWhenTheTimesheetHasJustBeenDeleted()
         {
             // It was still there when the service checked its creator
-            _timesheets.Setup(r => r.UpdateTimesheet(_timesheet, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _timesheets.Setup(r => r.UpdateTimesheet(_timesheet, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.UpdateTimesheet(OrgId, _timesheet, UserId, TimeZoneId, CancellationToken.None);
 
@@ -189,7 +189,7 @@ namespace VontaGenta.Tests
         public async Task DeleteTimesheetReturnsNotFoundWhenTheTimesheetHasJustBeenDeleted()
         {
             // It was still there when the service checked its creator
-            _timesheets.Setup(r => r.DeleteTimesheet(TimesheetId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _timesheets.Setup(r => r.DeleteTimesheet(TimesheetId, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.DeleteTimesheet(OrgId, TimesheetId, UserId, CancellationToken.None);
 
@@ -201,7 +201,7 @@ namespace VontaGenta.Tests
         public async Task AnotherUsersTimesheetCanBeViewedButNotChanged()
         {
             _timesheet.AppUserID = "user-2";
-            _timesheets.Setup(r => r.GetTimesheetAndRelatedFields(TimesheetId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_timesheet);
+            _timesheets.Setup(r => r.GetTimesheetAndRelatedFields(TimesheetId, It.IsAny<CancellationToken>())).ReturnsAsync(_timesheet);
 
             var getDto = await _service.GetTimesheetAndRelatedFieldsById(OrgId, TimesheetId, TimeZoneId, CancellationToken.None);
             var updateDto = await _service.UpdateTimesheet(OrgId, _timesheet, UserId, TimeZoneId, CancellationToken.None);
@@ -211,15 +211,15 @@ namespace VontaGenta.Tests
             Assert.Same(_timesheet, getDto.Timesheet);
             Assert.Equal("Error: Not found", updateDto.AppError);
             Assert.Equal("Error: Not found", deleteDto.AppError);
-            _timesheets.Verify(r => r.UpdateTimesheet(It.IsAny<Timesheet>(), It.IsAny<CancellationToken>(), null), Times.Never);
-            _timesheets.Verify(r => r.DeleteTimesheet(It.IsAny<int>(), It.IsAny<CancellationToken>(), null), Times.Never);
+            _timesheets.Verify(r => r.UpdateTimesheet(It.IsAny<Timesheet>(), It.IsAny<CancellationToken>()), Times.Never);
+            _timesheets.Verify(r => r.DeleteTimesheet(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Fact]
         public async Task UpdateTimesheetReportsAMissingProject()
         {
             var exception = new PostgresException("Database error", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation);
-            _timesheets.Setup(r => r.UpdateTimesheet(_timesheet, It.IsAny<CancellationToken>(), null)).ThrowsAsync(exception);
+            _timesheets.Setup(r => r.UpdateTimesheet(_timesheet, It.IsAny<CancellationToken>())).ThrowsAsync(exception);
 
             var dto = await _service.UpdateTimesheet(OrgId, _timesheet, UserId, TimeZoneId, CancellationToken.None);
 
@@ -248,7 +248,7 @@ namespace VontaGenta.Tests
         {
             _timesheet.AppUserID = "user-2";
             _timesheet.OrgID = 8;
-            _timesheets.Setup(r => r.SaveTimesheet(_timesheet, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _timesheets.Setup(r => r.SaveTimesheet(_timesheet, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.SaveTimesheet(OrgId, _timesheet, UserId, TimeZoneId, CancellationToken.None);
 
@@ -263,7 +263,7 @@ namespace VontaGenta.Tests
         public async Task GetTimesheetReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _timesheets.Setup(r => r.GetTimesheetAndRelatedFields(TimesheetId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Timesheet?)null);
+            _timesheets.Setup(r => r.GetTimesheetAndRelatedFields(TimesheetId, It.IsAny<CancellationToken>())).ReturnsAsync((Timesheet?)null);
 
             var dto = await _service.GetTimesheetAndRelatedFieldsById(OrgId, TimesheetId, TimeZoneId, CancellationToken.None);
 
@@ -274,7 +274,7 @@ namespace VontaGenta.Tests
         public async Task UpdateTimesheetReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _timesheets.Setup(r => r.GetTimesheet(TimesheetId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Timesheet?)null);
+            _timesheets.Setup(r => r.GetTimesheet(TimesheetId, It.IsAny<CancellationToken>())).ReturnsAsync((Timesheet?)null);
 
             var dto = await _service.UpdateTimesheet(OrgId, _timesheet, UserId, TimeZoneId, CancellationToken.None);
 
@@ -286,7 +286,7 @@ namespace VontaGenta.Tests
         public async Task DeleteTimesheetReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _timesheets.Setup(r => r.GetTimesheet(TimesheetId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Timesheet?)null);
+            _timesheets.Setup(r => r.GetTimesheet(TimesheetId, It.IsAny<CancellationToken>())).ReturnsAsync((Timesheet?)null);
 
             var dto = await _service.DeleteTimesheet(OrgId, TimesheetId, UserId, CancellationToken.None);
 
@@ -297,7 +297,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task UpdateTimesheetCommitsAndReportsTheStatus()
         {
-            _timesheets.Setup(r => r.UpdateTimesheet(_timesheet, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _timesheets.Setup(r => r.UpdateTimesheet(_timesheet, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.UpdateTimesheet(OrgId, _timesheet, UserId, TimeZoneId, CancellationToken.None);
 
@@ -309,7 +309,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task DeleteTimesheetCommitsAndReportsTheStatus()
         {
-            _timesheets.Setup(r => r.DeleteTimesheet(TimesheetId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _timesheets.Setup(r => r.DeleteTimesheet(TimesheetId, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.DeleteTimesheet(OrgId, TimesheetId, UserId, CancellationToken.None);
 
@@ -362,7 +362,7 @@ namespace VontaGenta.Tests
             var website = new Project { ID = 5, Name = "Website" };
             var app = new Project { ID = 6, Name = "App" };
             var start = _date.AddHours(9);
-            _timesheets.Setup(r => r.GetTimesheetsForOrgAndUser(OrgId, UserId, _date, _date.AddDays(1).AddSeconds(-1), It.IsAny<CancellationToken>(), null)).ReturnsAsync(
+            _timesheets.Setup(r => r.GetTimesheetsForOrgAndUser(OrgId, UserId, _date, _date.AddDays(1).AddSeconds(-1), It.IsAny<CancellationToken>())).ReturnsAsync(
             [
                 new() { ID = 1, Project = website, DateTimeStart = start, DateTimeEnd = start.AddMinutes(90) },
                 new() { ID = 2, Project = website, DateTimeStart = start, DateTimeEnd = start.AddMinutes(45) },
@@ -385,7 +385,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task ACancelledRequestIsRolledBackAndRethrown()
         {
-            _timesheets.Setup(r => r.DeleteTimesheet(TimesheetId, It.IsAny<CancellationToken>(), null))
+            _timesheets.Setup(r => r.DeleteTimesheet(TimesheetId, It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new OperationCanceledException());
 
             await Assert.ThrowsAsync<OperationCanceledException>(() =>
@@ -399,7 +399,7 @@ namespace VontaGenta.Tests
         private static DateTime ParseDate(string date) => DateTime.Parse(date, CultureInfo.InvariantCulture);
 
         private void SetUpList(DateTime utcFrom, DateTime utcTo) =>
-            _timesheets.Setup(r => r.GetTimesheetsForOrgAndUser(OrgId, UserId, utcFrom, utcTo, It.IsAny<CancellationToken>(), null))
+            _timesheets.Setup(r => r.GetTimesheetsForOrgAndUser(OrgId, UserId, utcFrom, utcTo, It.IsAny<CancellationToken>()))
                 .ReturnsAsync([_timesheet]);
 
         private void VerifyLogged(LogLevel level, Exception exception)

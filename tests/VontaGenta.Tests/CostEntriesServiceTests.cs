@@ -26,13 +26,13 @@ namespace VontaGenta.Tests
             _unitOfWork.Setup(u => u.CostEntries).Returns(_costEntries.Object);
             _service = new CostEntriesService(_unitOfWork.Object, _logger.Object);
 
-            _costEntries.Setup(c => c.GetCostEntry(CostEntryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_costEntry);
+            _costEntries.Setup(c => c.GetCostEntry(CostEntryId, It.IsAny<CancellationToken>())).ReturnsAsync(_costEntry);
         }
 
         [Fact]
         public async Task GetTotalCountReportsADatabaseError()
         {
-            _costEntries.Setup(c => c.GetTotalCountCostEntriesForOrg(OrgId, 2026, 12, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _costEntries.Setup(c => c.GetTotalCountCostEntriesForOrg(OrgId, 2026, 12, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.GetTotalCountCostEntriesForOrg(OrgId, 2026, 12, CancellationToken.None);
 
@@ -44,7 +44,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetCostEntriesForOrgReportsADatabaseError()
         {
-            _costEntries.Setup(c => c.GetCostEntriesForOrg(OrgId, 2026, 12, 1, 20, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _costEntries.Setup(c => c.GetCostEntriesForOrg(OrgId, 2026, 12, 1, 20, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.GetCostEntriesForOrg(OrgId, 2026, 12, 1, 20, CancellationToken.None);
 
@@ -57,7 +57,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetCostEntryReportsADatabaseErrorNotNotFound()
         {
-            _costEntries.Setup(c => c.GetCostEntryAndRelatedFields(CostEntryId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _costEntries.Setup(c => c.GetCostEntryAndRelatedFields(CostEntryId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.GetCostEntryAndRelatedFields(OrgId, CostEntryId, CancellationToken.None);
 
@@ -83,7 +83,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task SaveCostEntryRollsBackWhenTheRepoThrows()
         {
-            _costEntries.Setup(c => c.SaveCostEntry(_costEntry, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _costEntries.Setup(c => c.SaveCostEntry(_costEntry, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.SaveCostEntry(OrgId, _costEntry, UserId, CancellationToken.None);
 
@@ -95,7 +95,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task UpdateCostEntryRollsBackWhenTheRepoThrows()
         {
-            _costEntries.Setup(c => c.UpdateCostEntry(_costEntry, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _costEntries.Setup(c => c.UpdateCostEntry(_costEntry, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.UpdateCostEntry(OrgId, _costEntry, UserId, CancellationToken.None);
 
@@ -107,7 +107,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task DeleteCostEntryRollsBackWhenTheRepoThrows()
         {
-            _costEntries.Setup(c => c.DeleteCostEntry(_costEntry, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _costEntries.Setup(c => c.DeleteCostEntry(_costEntry, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.DeleteCostEntry(OrgId, CostEntryId, UserId, CancellationToken.None);
 
@@ -120,7 +120,7 @@ namespace VontaGenta.Tests
         public async Task SaveCostEntryReportsAMissingProjectOrCategory()
         {
             // The repo inserts nothing when the project or category isn't in the active org
-            _costEntries.Setup(c => c.SaveCostEntry(_costEntry, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _costEntries.Setup(c => c.SaveCostEntry(_costEntry, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.SaveCostEntry(OrgId, _costEntry, UserId, CancellationToken.None);
 
@@ -132,7 +132,7 @@ namespace VontaGenta.Tests
         public async Task UpdateCostEntryReturnsNotFoundWhenTheCostEntryHasJustBeenDeleted()
         {
             // It was still there when the service checked its creator
-            _costEntries.Setup(c => c.UpdateCostEntry(_costEntry, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _costEntries.Setup(c => c.UpdateCostEntry(_costEntry, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.UpdateCostEntry(OrgId, _costEntry, UserId, CancellationToken.None);
 
@@ -144,7 +144,7 @@ namespace VontaGenta.Tests
         public async Task DeleteCostEntryReturnsNotFoundWhenTheCostEntryHasJustBeenDeleted()
         {
             // It was still there when the service checked its creator
-            _costEntries.Setup(c => c.DeleteCostEntry(_costEntry, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _costEntries.Setup(c => c.DeleteCostEntry(_costEntry, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.DeleteCostEntry(OrgId, CostEntryId, UserId, CancellationToken.None);
 
@@ -162,15 +162,15 @@ namespace VontaGenta.Tests
 
             Assert.Equal("Error: Action not allowed", updateDto.AppError);
             Assert.Equal("Error: Action not allowed", deleteDto.AppError);
-            _costEntries.Verify(c => c.UpdateCostEntry(It.IsAny<CostEntry>(), It.IsAny<CancellationToken>(), null), Times.Never);
-            _costEntries.Verify(c => c.DeleteCostEntry(It.IsAny<CostEntry>(), It.IsAny<CancellationToken>(), null), Times.Never);
+            _costEntries.Verify(c => c.UpdateCostEntry(It.IsAny<CostEntry>(), It.IsAny<CancellationToken>()), Times.Never);
+            _costEntries.Verify(c => c.DeleteCostEntry(It.IsAny<CostEntry>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Fact]
         public async Task SaveCostEntryReportsAMissingCurrency()
         {
             var exception = new PostgresException("Database error", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation);
-            _costEntries.Setup(c => c.SaveCostEntry(_costEntry, It.IsAny<CancellationToken>(), null)).ThrowsAsync(exception);
+            _costEntries.Setup(c => c.SaveCostEntry(_costEntry, It.IsAny<CancellationToken>())).ThrowsAsync(exception);
 
             var dto = await _service.SaveCostEntry(OrgId, _costEntry, UserId, CancellationToken.None);
 
@@ -183,7 +183,7 @@ namespace VontaGenta.Tests
         public async Task UpdateCostEntryReportsAMissingProjectCategoryOrCurrency()
         {
             var exception = new PostgresException("Database error", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation);
-            _costEntries.Setup(c => c.UpdateCostEntry(_costEntry, It.IsAny<CancellationToken>(), null)).ThrowsAsync(exception);
+            _costEntries.Setup(c => c.UpdateCostEntry(_costEntry, It.IsAny<CancellationToken>())).ThrowsAsync(exception);
 
             var dto = await _service.UpdateCostEntry(OrgId, _costEntry, UserId, CancellationToken.None);
 
@@ -195,7 +195,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetTotalCountReturnsTheTotal()
         {
-            _costEntries.Setup(r => r.GetTotalCountCostEntriesForOrg(OrgId, 2026, 12, It.IsAny<CancellationToken>(), null)).ReturnsAsync(21);
+            _costEntries.Setup(r => r.GetTotalCountCostEntriesForOrg(OrgId, 2026, 12, It.IsAny<CancellationToken>())).ReturnsAsync(21);
 
             var dto = await _service.GetTotalCountCostEntriesForOrg(OrgId, 2026, 12, CancellationToken.None);
 
@@ -207,7 +207,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetCostEntriesForOrgReturnsTheList()
         {
-            _costEntries.Setup(r => r.GetCostEntriesForOrg(OrgId, 2026, 12, 2, 20, It.IsAny<CancellationToken>(), null)).ReturnsAsync([_costEntry]);
+            _costEntries.Setup(r => r.GetCostEntriesForOrg(OrgId, 2026, 12, 2, 20, It.IsAny<CancellationToken>())).ReturnsAsync([_costEntry]);
 
             var dto = await _service.GetCostEntriesForOrg(OrgId, 2026, 12, 2, 20, CancellationToken.None);
 
@@ -219,7 +219,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetCostEntryReturnsTheCostEntry()
         {
-            _costEntries.Setup(r => r.GetCostEntryAndRelatedFields(CostEntryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_costEntry);
+            _costEntries.Setup(r => r.GetCostEntryAndRelatedFields(CostEntryId, It.IsAny<CancellationToken>())).ReturnsAsync(_costEntry);
 
             var dto = await _service.GetCostEntryAndRelatedFields(OrgId, CostEntryId, CancellationToken.None);
 
@@ -232,7 +232,7 @@ namespace VontaGenta.Tests
         public async Task GetCostEntryReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _costEntries.Setup(r => r.GetCostEntryAndRelatedFields(CostEntryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((CostEntry?)null);
+            _costEntries.Setup(r => r.GetCostEntryAndRelatedFields(CostEntryId, It.IsAny<CancellationToken>())).ReturnsAsync((CostEntry?)null);
 
             var dto = await _service.GetCostEntryAndRelatedFields(OrgId, CostEntryId, CancellationToken.None);
 
@@ -242,7 +242,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task SaveCostEntryCommitsAndReportsTheStatus()
         {
-            _costEntries.Setup(r => r.SaveCostEntry(_costEntry, It.IsAny<CancellationToken>(), null)).ReturnsAsync(42);
+            _costEntries.Setup(r => r.SaveCostEntry(_costEntry, It.IsAny<CancellationToken>())).ReturnsAsync(42);
 
             var dto = await _service.SaveCostEntry(OrgId, _costEntry, UserId, CancellationToken.None);
 
@@ -266,7 +266,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task DeleteCostEntryCommitsAndReportsTheStatus()
         {
-            _costEntries.Setup(r => r.DeleteCostEntry(_costEntry, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _costEntries.Setup(r => r.DeleteCostEntry(_costEntry, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.DeleteCostEntry(OrgId, CostEntryId, UserId, CancellationToken.None);
 
@@ -279,7 +279,7 @@ namespace VontaGenta.Tests
         public async Task UpdateCostEntryReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _costEntries.Setup(r => r.GetCostEntry(CostEntryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((CostEntry?)null);
+            _costEntries.Setup(r => r.GetCostEntry(CostEntryId, It.IsAny<CancellationToken>())).ReturnsAsync((CostEntry?)null);
 
             var dto = await _service.UpdateCostEntry(OrgId, _costEntry, UserId, CancellationToken.None);
 
@@ -291,7 +291,7 @@ namespace VontaGenta.Tests
         public async Task DeleteCostEntryReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _costEntries.Setup(r => r.GetCostEntry(CostEntryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((CostEntry?)null);
+            _costEntries.Setup(r => r.GetCostEntry(CostEntryId, It.IsAny<CancellationToken>())).ReturnsAsync((CostEntry?)null);
 
             var dto = await _service.DeleteCostEntry(OrgId, CostEntryId, UserId, CancellationToken.None);
 
@@ -303,7 +303,7 @@ namespace VontaGenta.Tests
         public async Task UpdateCostEntryChangesTheStoredRowButNotItsCreatorOrOrg()
         {
             var edited = new CostEntry { ID = CostEntryId, Name = "New name", Amount = 12.5m, AppUserID = "user-2", OrgID = 8 };
-            _costEntries.Setup(r => r.UpdateCostEntry(_costEntry, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _costEntries.Setup(r => r.UpdateCostEntry(_costEntry, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.UpdateCostEntry(OrgId, edited, UserId, CancellationToken.None);
 
@@ -318,7 +318,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task ACancelledRequestIsRolledBackAndRethrown()
         {
-            _costEntries.Setup(c => c.DeleteCostEntry(_costEntry, It.IsAny<CancellationToken>(), null))
+            _costEntries.Setup(c => c.DeleteCostEntry(_costEntry, It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new OperationCanceledException());
 
             await Assert.ThrowsAsync<OperationCanceledException>(() =>

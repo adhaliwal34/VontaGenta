@@ -29,14 +29,14 @@ namespace VontaGenta.Tests
             _unitOfWork.Setup(u => u.Revenues).Returns(_revenues.Object);
             _service = new RevenuesService(_timeZones.Object, _unitOfWork.Object, _logger.Object);
 
-            _revenues.Setup(r => r.GetRevenue(RevenueId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_revenue);
+            _revenues.Setup(r => r.GetRevenue(RevenueId, It.IsAny<CancellationToken>())).ReturnsAsync(_revenue);
             SetFinanceAccess(true);
         }
 
         [Fact]
         public async Task GetRevenuesReportsADatabaseError()
         {
-            _revenues.Setup(r => r.GetRevenuesForOrg(OrgId, _date, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _revenues.Setup(r => r.GetRevenuesForOrg(OrgId, _date, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.GetRevenues(OrgId, _date, "Etc/UTC", UserId, CancellationToken.None);
 
@@ -49,7 +49,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetRevenueReportsADatabaseErrorNotNotFound()
         {
-            _revenues.Setup(r => r.GetRevenueAndRelatedFields(RevenueId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _revenues.Setup(r => r.GetRevenueAndRelatedFields(RevenueId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.GetRevenueAndRelatedFieldsById(OrgId, RevenueId, UserId, CancellationToken.None);
 
@@ -75,7 +75,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task SaveRevenueRollsBackWhenTheRepoThrows()
         {
-            _revenues.Setup(r => r.SaveRevenue(_revenue, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _revenues.Setup(r => r.SaveRevenue(_revenue, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.SaveRevenue(OrgId, _revenue, UserId, CancellationToken.None);
 
@@ -87,7 +87,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task UpdateRevenueRollsBackWhenTheRepoThrows()
         {
-            _revenues.Setup(r => r.UpdateRevenue(_revenue, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _revenues.Setup(r => r.UpdateRevenue(_revenue, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.UpdateRevenue(OrgId, _revenue, UserId, CancellationToken.None);
 
@@ -99,7 +99,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task DeleteRevenueRollsBackWhenTheRepoThrows()
         {
-            _revenues.Setup(r => r.DeleteRevenue(RevenueId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _revenues.Setup(r => r.DeleteRevenue(RevenueId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.DeleteRevenue(OrgId, RevenueId, UserId, CancellationToken.None);
 
@@ -112,7 +112,7 @@ namespace VontaGenta.Tests
         public async Task SaveRevenueReportsAMissingProject()
         {
             // The repo inserts nothing when the project isn't in the active org
-            _revenues.Setup(r => r.SaveRevenue(_revenue, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _revenues.Setup(r => r.SaveRevenue(_revenue, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.SaveRevenue(OrgId, _revenue, UserId, CancellationToken.None);
 
@@ -124,7 +124,7 @@ namespace VontaGenta.Tests
         public async Task UpdateRevenueReturnsNotFoundWhenTheRevenueHasJustBeenDeleted()
         {
             // It was still there when the service loaded it
-            _revenues.Setup(r => r.UpdateRevenue(_revenue, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _revenues.Setup(r => r.UpdateRevenue(_revenue, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.UpdateRevenue(OrgId, _revenue, UserId, CancellationToken.None);
 
@@ -136,7 +136,7 @@ namespace VontaGenta.Tests
         public async Task DeleteRevenueReturnsNotFoundWhenTheRevenueHasJustBeenDeleted()
         {
             // It was still there when the service loaded it
-            _revenues.Setup(r => r.DeleteRevenue(RevenueId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _revenues.Setup(r => r.DeleteRevenue(RevenueId, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.DeleteRevenue(OrgId, RevenueId, UserId, CancellationToken.None);
 
@@ -148,9 +148,9 @@ namespace VontaGenta.Tests
         public async Task AFinanceMemberCanUseAnotherUsersRevenue()
         {
             _revenue.AppUserID = "user-2";
-            _revenues.Setup(r => r.GetRevenueAndRelatedFields(RevenueId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_revenue);
-            _revenues.Setup(r => r.UpdateRevenue(_revenue, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
-            _revenues.Setup(r => r.DeleteRevenue(RevenueId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _revenues.Setup(r => r.GetRevenueAndRelatedFields(RevenueId, It.IsAny<CancellationToken>())).ReturnsAsync(_revenue);
+            _revenues.Setup(r => r.UpdateRevenue(_revenue, It.IsAny<CancellationToken>())).ReturnsAsync(1);
+            _revenues.Setup(r => r.DeleteRevenue(RevenueId, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var getDto = await _service.GetRevenueAndRelatedFieldsById(OrgId, RevenueId, UserId, CancellationToken.None);
             var updateDto = await _service.UpdateRevenue(OrgId, _revenue, UserId, CancellationToken.None);
@@ -184,7 +184,7 @@ namespace VontaGenta.Tests
         public async Task SaveRevenueReportsAMissingCurrency()
         {
             var exception = new PostgresException("Database error", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation);
-            _revenues.Setup(r => r.SaveRevenue(_revenue, It.IsAny<CancellationToken>(), null)).ThrowsAsync(exception);
+            _revenues.Setup(r => r.SaveRevenue(_revenue, It.IsAny<CancellationToken>())).ThrowsAsync(exception);
 
             var dto = await _service.SaveRevenue(OrgId, _revenue, UserId, CancellationToken.None);
 
@@ -197,7 +197,7 @@ namespace VontaGenta.Tests
         public async Task UpdateRevenueReportsAMissingProjectOrCurrency()
         {
             var exception = new PostgresException("Database error", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation);
-            _revenues.Setup(r => r.UpdateRevenue(_revenue, It.IsAny<CancellationToken>(), null)).ThrowsAsync(exception);
+            _revenues.Setup(r => r.UpdateRevenue(_revenue, It.IsAny<CancellationToken>())).ThrowsAsync(exception);
 
             var dto = await _service.UpdateRevenue(OrgId, _revenue, UserId, CancellationToken.None);
 
@@ -209,7 +209,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetRevenuesReturnsTheListForTheDate()
         {
-            _revenues.Setup(r => r.GetRevenuesForOrg(OrgId, _date, It.IsAny<CancellationToken>(), null)).ReturnsAsync([_revenue]);
+            _revenues.Setup(r => r.GetRevenuesForOrg(OrgId, _date, It.IsAny<CancellationToken>())).ReturnsAsync([_revenue]);
 
             var dto = await _service.GetRevenues(OrgId, _date, TimeZoneId, UserId, CancellationToken.None);
 
@@ -222,7 +222,7 @@ namespace VontaGenta.Tests
         public async Task GetRevenuesDefaultsToTheUsersToday()
         {
             SetUserNow();
-            _revenues.Setup(r => r.GetRevenuesForOrg(OrgId, new DateTime(2026, 12, 24), It.IsAny<CancellationToken>(), null)).ReturnsAsync([_revenue]);
+            _revenues.Setup(r => r.GetRevenuesForOrg(OrgId, new DateTime(2026, 12, 24), It.IsAny<CancellationToken>())).ReturnsAsync([_revenue]);
 
             var dto = await _service.GetRevenues(OrgId, null, TimeZoneId, UserId, CancellationToken.None);
 
@@ -249,7 +249,7 @@ namespace VontaGenta.Tests
         {
             _revenue.AppUserID = "user-2";
             _revenue.OrgID = 8;
-            _revenues.Setup(r => r.SaveRevenue(_revenue, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _revenues.Setup(r => r.SaveRevenue(_revenue, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.SaveRevenue(OrgId, _revenue, UserId, CancellationToken.None);
 
@@ -264,7 +264,7 @@ namespace VontaGenta.Tests
         public async Task GetRevenueReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _revenues.Setup(r => r.GetRevenueAndRelatedFields(RevenueId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Revenue?)null);
+            _revenues.Setup(r => r.GetRevenueAndRelatedFields(RevenueId, It.IsAny<CancellationToken>())).ReturnsAsync((Revenue?)null);
 
             var dto = await _service.GetRevenueAndRelatedFieldsById(OrgId, RevenueId, UserId, CancellationToken.None);
 
@@ -275,7 +275,7 @@ namespace VontaGenta.Tests
         public async Task UpdateRevenueReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _revenues.Setup(r => r.GetRevenue(RevenueId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Revenue?)null);
+            _revenues.Setup(r => r.GetRevenue(RevenueId, It.IsAny<CancellationToken>())).ReturnsAsync((Revenue?)null);
 
             var dto = await _service.UpdateRevenue(OrgId, _revenue, UserId, CancellationToken.None);
 
@@ -287,7 +287,7 @@ namespace VontaGenta.Tests
         public async Task DeleteRevenueReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _revenues.Setup(r => r.GetRevenue(RevenueId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Revenue?)null);
+            _revenues.Setup(r => r.GetRevenue(RevenueId, It.IsAny<CancellationToken>())).ReturnsAsync((Revenue?)null);
 
             var dto = await _service.DeleteRevenue(OrgId, RevenueId, UserId, CancellationToken.None);
 
@@ -336,7 +336,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task ACancelledRequestIsRolledBackAndRethrown()
         {
-            _revenues.Setup(r => r.DeleteRevenue(RevenueId, It.IsAny<CancellationToken>(), null))
+            _revenues.Setup(r => r.DeleteRevenue(RevenueId, It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new OperationCanceledException());
 
             await Assert.ThrowsAsync<OperationCanceledException>(() =>
@@ -351,7 +351,7 @@ namespace VontaGenta.Tests
                 .Returns(new DateTime(2026, 12, 24, 7, 5, 9));
 
         private void SetFinanceAccess(bool hasAccess) =>
-            _unitOfWork.Setup(u => u.UserOrgRoles.HasRoleOrIsAdmin(UserId, OrgId, "finance", It.IsAny<CancellationToken>(), null))
+            _unitOfWork.Setup(u => u.UserOrgRoles.HasRoleOrIsAdmin(UserId, OrgId, "finance", It.IsAny<CancellationToken>()))
                 .ReturnsAsync(hasAccess);
 
         // The exception was logged once, at this level, and nothing else was logged

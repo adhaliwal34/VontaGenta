@@ -27,13 +27,13 @@ namespace VontaGenta.Tests
             _unitOfWork.Setup(u => u.Projects).Returns(_projects.Object);
             _service = new ProjectsService(_unitOfWork.Object, _logger.Object);
 
-            _projects.Setup(p => p.GetProject(ProjectId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_project);
+            _projects.Setup(p => p.GetProject(ProjectId, It.IsAny<CancellationToken>())).ReturnsAsync(_project);
         }
 
         [Fact]
         public async Task GetProjectsForOrgReportsADatabaseError()
         {
-            _projects.Setup(p => p.GetProjectsForOrg(OrgId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _projects.Setup(p => p.GetProjectsForOrg(OrgId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.GetProjectsForOrg(OrgId, CancellationToken.None);
 
@@ -46,7 +46,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetProjectReportsADatabaseErrorNotNotFound()
         {
-            _projects.Setup(p => p.GetProjectAndRelatedFields(ProjectId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _projects.Setup(p => p.GetProjectAndRelatedFields(ProjectId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.GetProjectAndRelatedFields(OrgId, ProjectId, CancellationToken.None);
 
@@ -72,7 +72,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task SaveProjectRollsBackWhenTheRepoThrows()
         {
-            _projects.Setup(p => p.SaveProject(_project, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _projects.Setup(p => p.SaveProject(_project, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.SaveProject(OrgId, _project, UserId, CancellationToken.None);
 
@@ -84,7 +84,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task UpdateProjectRollsBackWhenTheRepoThrows()
         {
-            _projects.Setup(p => p.UpdateProject(_project, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _projects.Setup(p => p.UpdateProject(_project, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.UpdateProject(OrgId, _project, UserId, CancellationToken.None);
 
@@ -96,7 +96,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task DeleteProjectRollsBackWhenTheRepoThrows()
         {
-            _projects.Setup(p => p.DeleteProject(_project, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _projects.Setup(p => p.DeleteProject(_project, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.DeleteProject(OrgId, ProjectId, UserId, CancellationToken.None);
 
@@ -109,7 +109,7 @@ namespace VontaGenta.Tests
         public async Task SaveProjectReportsAMissingClient()
         {
             // The repo inserts nothing when the client isn't in the active org
-            _projects.Setup(p => p.SaveProject(_project, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _projects.Setup(p => p.SaveProject(_project, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.SaveProject(OrgId, _project, UserId, CancellationToken.None);
 
@@ -121,7 +121,7 @@ namespace VontaGenta.Tests
         public async Task UpdateProjectReturnsNotFoundWhenTheProjectHasJustBeenDeleted()
         {
             // It was still there when the service checked its creator
-            _projects.Setup(p => p.UpdateProject(_project, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _projects.Setup(p => p.UpdateProject(_project, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.UpdateProject(OrgId, _project, UserId, CancellationToken.None);
 
@@ -133,7 +133,7 @@ namespace VontaGenta.Tests
         public async Task DeleteProjectReturnsNotFoundWhenTheProjectHasJustBeenDeleted()
         {
             // It was still there when the service checked its creator
-            _projects.Setup(p => p.DeleteProject(_project, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _projects.Setup(p => p.DeleteProject(_project, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.DeleteProject(OrgId, ProjectId, UserId, CancellationToken.None);
 
@@ -151,15 +151,15 @@ namespace VontaGenta.Tests
 
             Assert.Equal("Error: action not allowed", updateDto.AppError);
             Assert.Equal("Error: action not allowed", deleteDto.AppError);
-            _projects.Verify(p => p.UpdateProject(It.IsAny<Project>(), It.IsAny<CancellationToken>(), null), Times.Never);
-            _projects.Verify(p => p.DeleteProject(It.IsAny<Project>(), It.IsAny<CancellationToken>(), null), Times.Never);
+            _projects.Verify(p => p.UpdateProject(It.IsAny<Project>(), It.IsAny<CancellationToken>()), Times.Never);
+            _projects.Verify(p => p.DeleteProject(It.IsAny<Project>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Fact]
         public async Task UpdateProjectReportsAMissingClient()
         {
             var exception = new PostgresException("Database error", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation);
-            _projects.Setup(p => p.UpdateProject(_project, It.IsAny<CancellationToken>(), null)).ThrowsAsync(exception);
+            _projects.Setup(p => p.UpdateProject(_project, It.IsAny<CancellationToken>())).ThrowsAsync(exception);
 
             var dto = await _service.UpdateProject(OrgId, _project, UserId, CancellationToken.None);
 
@@ -174,7 +174,7 @@ namespace VontaGenta.Tests
         public async Task DeleteProjectExplainsWhenOtherDataBlocksIt(string sqlState)
         {
             var exception = new PostgresException("Database error", "ERROR", "ERROR", sqlState);
-            _projects.Setup(p => p.DeleteProject(_project, It.IsAny<CancellationToken>(), null)).ThrowsAsync(exception);
+            _projects.Setup(p => p.DeleteProject(_project, It.IsAny<CancellationToken>())).ThrowsAsync(exception);
 
             var dto = await _service.DeleteProject(OrgId, ProjectId, UserId, CancellationToken.None);
 
@@ -186,7 +186,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetProjectsForOrgReturnsTheList()
         {
-            _projects.Setup(r => r.GetProjectsForOrg(OrgId, It.IsAny<CancellationToken>(), null)).ReturnsAsync([_project]);
+            _projects.Setup(r => r.GetProjectsForOrg(OrgId, It.IsAny<CancellationToken>())).ReturnsAsync([_project]);
 
             var dto = await _service.GetProjectsForOrg(OrgId, CancellationToken.None);
 
@@ -198,7 +198,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetProjectReturnsTheProject()
         {
-            _projects.Setup(r => r.GetProjectAndRelatedFields(ProjectId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_project);
+            _projects.Setup(r => r.GetProjectAndRelatedFields(ProjectId, It.IsAny<CancellationToken>())).ReturnsAsync(_project);
 
             var dto = await _service.GetProjectAndRelatedFields(OrgId, ProjectId, CancellationToken.None);
 
@@ -211,7 +211,7 @@ namespace VontaGenta.Tests
         public async Task GetProjectReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _projects.Setup(r => r.GetProjectAndRelatedFields(ProjectId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Project?)null);
+            _projects.Setup(r => r.GetProjectAndRelatedFields(ProjectId, It.IsAny<CancellationToken>())).ReturnsAsync((Project?)null);
 
             var dto = await _service.GetProjectAndRelatedFields(OrgId, ProjectId, CancellationToken.None);
 
@@ -221,7 +221,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task SaveProjectCommitsAndReportsTheStatus()
         {
-            _projects.Setup(r => r.SaveProject(_project, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _projects.Setup(r => r.SaveProject(_project, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.SaveProject(OrgId, _project, UserId, CancellationToken.None);
 
@@ -244,7 +244,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task DeleteProjectCommitsAndReportsTheStatus()
         {
-            _projects.Setup(r => r.DeleteProject(_project, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _projects.Setup(r => r.DeleteProject(_project, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.DeleteProject(OrgId, ProjectId, UserId, CancellationToken.None);
 
@@ -257,7 +257,7 @@ namespace VontaGenta.Tests
         public async Task UpdateProjectReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _projects.Setup(r => r.GetProject(ProjectId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Project?)null);
+            _projects.Setup(r => r.GetProject(ProjectId, It.IsAny<CancellationToken>())).ReturnsAsync((Project?)null);
 
             var dto = await _service.UpdateProject(OrgId, _project, UserId, CancellationToken.None);
 
@@ -269,7 +269,7 @@ namespace VontaGenta.Tests
         public async Task DeleteProjectReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _projects.Setup(r => r.GetProject(ProjectId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Project?)null);
+            _projects.Setup(r => r.GetProject(ProjectId, It.IsAny<CancellationToken>())).ReturnsAsync((Project?)null);
 
             var dto = await _service.DeleteProject(OrgId, ProjectId, UserId, CancellationToken.None);
 
@@ -281,7 +281,7 @@ namespace VontaGenta.Tests
         public async Task UpdateProjectChangesTheStoredRowButNotItsCreatorOrOrg()
         {
             var edited = new Project { ID = ProjectId, Name = "New name", ClientID = 6, AppUserID = "user-2", OrgID = 8 };
-            _projects.Setup(r => r.UpdateProject(_project, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _projects.Setup(r => r.UpdateProject(_project, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.UpdateProject(OrgId, edited, UserId, CancellationToken.None);
 
@@ -296,7 +296,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task ACancelledRequestIsRolledBackAndRethrown()
         {
-            _projects.Setup(p => p.DeleteProject(_project, It.IsAny<CancellationToken>(), null))
+            _projects.Setup(p => p.DeleteProject(_project, It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new OperationCanceledException());
 
             await Assert.ThrowsAsync<OperationCanceledException>(() =>
