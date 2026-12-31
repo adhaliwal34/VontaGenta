@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars (gitignored) and fill in.
+
+account_id = "000000000000"
+
+# Budget alerts for the whole account, in US dollars.
+budget_amount = 10
+budget_emails = ["you@example.com"]

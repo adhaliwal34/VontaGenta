@@ -10,6 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="AWSSDK.RDS" Version="4.1.100.1" />
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="dbup-postgresql" Version="7.0.1" />
   </ItemGroup>
@@ -18,6 +19,13 @@
     <!-- DbUp records the logical name of each script it runs, so changing this
          would make it run every script again. -->
     <EmbeddedResource Include="..\..\DatabaseSetup\migrations\*.sql" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Lets the app check that a database server in AWS is the real one. It's a copy of
+         https://truststore.pki.rds.amazonaws.com/eu-west-2/eu-west-2-bundle.pem, which is
+         public. Its certificates expire after 2060. -->
+    <None Include="..\certificates\aws-rds-eu-west-2.pem" Link="certificates\aws-rds-eu-west-2.pem" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
