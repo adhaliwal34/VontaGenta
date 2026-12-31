@@ -26,6 +26,6 @@ namespace VontaGenta.Tests
         }
 
         private static UserOrg Member(string userId, string firstName) =>
-            new() { AppUserID = userId, User = new AppUser { Id = userId, FirstNames = firstName, LastName = "Smith" } };
+            new() { AppUserID = userId, User = new ApplicationUser { Id = userId, FirstNames = firstName, LastName = "Smith" } };
     }
 }

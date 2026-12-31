@@ -40,7 +40,7 @@ namespace VontaGenta.Data
             var parameters = new { OrgId = activeOrgId, Year = year, Month = month, Limit = itemsPerPage, Offset = (page - 1) * itemsPerPage };
             var sql = @"SELECT
                     costentries.*
-                    ,aspnetusers.*
+                    ,aspnetusers.id, aspnetusers.firstnames, aspnetusers.lastname
                     ,costcategories.*
                     ,currencies.*
                     ,projects.*
@@ -62,7 +62,7 @@ namespace VontaGenta.Data
                 transaction: Transaction
             );
 
-            return (await Connection.QueryAsync<CostEntry, AppUser, Category, Currency, Project, CostEntry>(command, (costEntry, appUser, category, currency, project) =>
+            return (await Connection.QueryAsync<CostEntry, ApplicationUser, Category, Currency, Project, CostEntry>(command, (costEntry, appUser, category, currency, project) =>
             {
                 costEntry.Category = category;
                 costEntry.Project = project;
@@ -95,7 +95,7 @@ namespace VontaGenta.Data
             var parameters = new { Id = id };
             var sql = @"SELECT
                     costentries.*
-                    ,aspnetusers.*
+                    ,aspnetusers.id, aspnetusers.firstnames, aspnetusers.lastname
                     ,projects.*
                     ,clients.*
                     ,orgs.*
@@ -117,7 +117,7 @@ namespace VontaGenta.Data
                 transaction: Transaction
             );
 
-            return (await Connection.QueryAsync<CostEntry, AppUser, Project, Client, Org, Category, Currency, CostEntry>(command, (costEntry, appUser, project, client, org, category, currency) =>
+            return (await Connection.QueryAsync<CostEntry, ApplicationUser, Project, Client, Org, Category, Currency, CostEntry>(command, (costEntry, appUser, project, client, org, category, currency) =>
             {
                 costEntry.Category = category;
                 client.Org = org;

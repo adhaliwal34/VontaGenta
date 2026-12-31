@@ -18,7 +18,7 @@ namespace VontaGenta.Data
             var parameters = new { AppUserId = userId };
             var sql = @"SELECT
                     orgs.*
-                    ,aspnetusers.*
+                    ,aspnetusers.id, aspnetusers.firstnames, aspnetusers.lastname
                     FROM userorgs
                     INNER JOIN orgs ON orgs.id = userorgs.orgid
                     INNER JOIN aspnetusers ON aspnetusers.id = orgs.appuserid
@@ -30,7 +30,7 @@ namespace VontaGenta.Data
                 cancellationToken: ct
             );
 
-            return (await Connection.QueryAsync<Org, AppUser, Org>(command, (org, appUser) =>
+            return (await Connection.QueryAsync<Org, ApplicationUser, Org>(command, (org, appUser) =>
             {
                 org.User = appUser;
                 return org;
@@ -64,8 +64,8 @@ namespace VontaGenta.Data
             var parameters = new { Id = orgId, AppUserId = userId };
             var sql = @"SELECT
                     orgs.*
-                    ,creators.*
-                    ,admins.*
+                    ,creators.id, creators.firstnames, creators.lastname
+                    ,admins.id, admins.firstnames, admins.lastname
                     FROM userorgs
                     INNER JOIN orgs ON orgs.id = userorgs.orgid
                     INNER JOIN aspnetusers creators ON creators.id = orgs.appuserid
@@ -80,7 +80,7 @@ namespace VontaGenta.Data
                 cancellationToken: ct
             );
 
-            return (await Connection.QueryAsync<Org, AppUser, AppUser, Org>(command, (org, creator, admin) =>
+            return (await Connection.QueryAsync<Org, ApplicationUser, ApplicationUser, Org>(command, (org, creator, admin) =>
             {
                 org.User = creator;
                 org.Admin = admin;

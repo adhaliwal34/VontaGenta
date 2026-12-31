@@ -37,7 +37,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task IndexListsTheOrgsClients()
         {
-            var creator = new AppUser { FirstNames = "Ann", LastName = "Smith" };
+            var creator = new ApplicationUser { FirstNames = "Ann", LastName = "Smith" };
             _clients.Setup(s => s.GetClientsForOrg(OrgId, UserId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new GetClientsDTO { List = [new Client { ID = ClientId, Name = "Client", User = creator }] });
 

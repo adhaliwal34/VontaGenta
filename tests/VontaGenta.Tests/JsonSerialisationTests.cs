@@ -10,7 +10,7 @@ namespace VontaGenta.Tests
         [Fact]
         public void Test_serialisation_of_dates_and_ignore_objects()
         {
-            var appUser = new AppUser { Id = "ldhaf-dladj-aldj", FirstNames = "AJ", LastName = "Dhaliwal" };
+            var appUser = new ApplicationUser { Id = "ldhaf-dladj-aldj", FirstNames = "AJ", LastName = "Dhaliwal" };
             var org = new Org { ID = 1, Name = "test org", Description = "testing serialisation", AppUserID = appUser.Id, User = appUser };
             var client = new Client { ID = 3, Name = "test client", Description = "testing serialisation", AppUserID = appUser.Id, OrgID = org.ID, Org = org, User = appUser };
 

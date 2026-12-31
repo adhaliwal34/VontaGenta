@@ -37,11 +37,11 @@ namespace VontaGenta.DbTests
             var userId = Guid.NewGuid().ToString();
             await conn.ExecuteAsync(
                 """
-                INSERT INTO aspnetusers (id, username, normalizedusername, email, normalizedemail,
+                INSERT INTO aspnetusers (id, firstnames, lastname, username, normalizedusername, email, normalizedemail,
                     emailconfirmed, phonenumberconfirmed, twofactorenabled, lockoutenabled, accessfailedcount)
-                VALUES (@UserId, @Email, upper(@Email), @Email, upper(@Email), true, false, false, false, 0)
+                VALUES (@UserId, 'User', upper(@Name), @Email, upper(@Email), @Email, upper(@Email), true, false, false, false, 0)
                 """,
-                new { UserId = userId, Email = $"user-{name}@vontagenta.test" }, tx);
+                new { UserId = userId, Name = name, Email = $"user-{name}@vontagenta.test" }, tx);
 
             var orgId = await conn.ExecuteScalarAsync<int>(
                 "INSERT INTO orgs (name, appuserid, adminuserid) VALUES (@Name, @UserId, @UserId) RETURNING id",
