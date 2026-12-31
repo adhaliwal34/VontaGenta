@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -18,6 +20,7 @@ namespace VontaGenta.Tests
         private const string UserId = "user-1";
 
         private readonly Mock<IApplicationUsersService> _usersService = new();
+        private readonly Mock<IAuthenticationService> _authentication = new();
         private readonly TestController _controller = new();
         private bool _actionRan;
 
@@ -44,17 +47,19 @@ namespace VontaGenta.Tests
             Assert.Equal("Database down", thrown.Message);
             Assert.Null(context.Result);
             Assert.False(_actionRan);
+            _authentication.VerifyNoOtherCalls();
         }
 
         [Fact]
-        public async Task AMissingUserIsReportedAsNotFound()
+        public async Task ADeletedUserIsLoggedOutAndSentToTheLoginPage()
         {
             SetupUser().ReturnsAsync(new GetApplicationUserDTO { AppError = "Error: Not found" });
             var context = CreateContext(UserId);
 
-            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => RunFilter(context));
+            await RunFilter(context);
 
-            Assert.Equal("Logged in user not found", thrown.Message);
+            _authentication.Verify(a => a.SignOutAsync(context.HttpContext, IdentityConstants.ApplicationScheme, null), Times.Once);
+            Assert.IsType<ChallengeResult>(context.Result);
             Assert.False(_actionRan);
         }
 
@@ -97,7 +102,10 @@ namespace VontaGenta.Tests
             var httpContext = new DefaultHttpContext
             {
                 User = new ClaimsPrincipal(identity),
-                RequestServices = new ServiceCollection().AddSingleton(_usersService.Object).BuildServiceProvider()
+                RequestServices = new ServiceCollection()
+                    .AddSingleton(_usersService.Object)
+                    .AddSingleton(_authentication.Object)
+                    .BuildServiceProvider()
             };
             var actionContext = new ActionContext(httpContext, new RouteData(), new ActionDescriptor { EndpointMetadata = [] });
 

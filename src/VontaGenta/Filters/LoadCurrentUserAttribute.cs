@@ -1,4 +1,7 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using VontaGenta.Controllers;
 using VontaGenta.Services;
@@ -7,8 +10,9 @@ namespace VontaGenta.Filters
 {
     /// <summary>
     /// Loads the logged-in user before each action runs. The action reads them from
-    /// <see cref="BaseController.CurrentUser"/>. It's on <see cref="BaseController"/>, so every
-    /// controller that derives from it has it.
+    /// <see cref="BaseController.CurrentUser"/>. Someone whose account has been deleted is logged out and
+    /// sent to the login page. It's on <see cref="BaseController"/>, so every controller that derives
+    /// from it has it.
     /// </summary>
     [AttributeUsage(AttributeTargets.Class, Inherited = true, AllowMultiple = false)]
     public sealed class LoadCurrentUserAttribute : Attribute, IAsyncActionFilter, IOrderedFilter
@@ -41,9 +45,12 @@ namespace VontaGenta.Filters
             // Loads the user's time zone too, which the Revenues and Timesheets pages need.
             var userDto = await usersService.GetAppUserAndRelatedFields(userId, httpContext.RequestAborted);
 
+            // The only error is that there's no such user, so their account was deleted after they logged in.
             if (!userDto.IsSuccess)
             {
-                throw new InvalidOperationException("Logged in user not found");
+                await httpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                context.Result = new ChallengeResult();
+                return;
             }
 
             controller.CurrentUser = userDto.User;
