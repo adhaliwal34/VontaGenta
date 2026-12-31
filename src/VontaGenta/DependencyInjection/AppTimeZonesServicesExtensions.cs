@@ -1,4 +1,3 @@
-using VontaGenta.Data;
 using VontaGenta.Services;
 
 namespace VontaGenta.DependencyInjection
@@ -7,9 +6,9 @@ namespace VontaGenta.DependencyInjection
     {
         public static IServiceCollection AddAppTimeZonesServices(this IServiceCollection services)
         {
-            services.AddTransient<IAppTimeZonesRepo, AppTimeZonesRepo>();
             services.AddSingleton<IAppTimeZonesHelper, AppTimeZonesHelper>();
             services.AddSingleton<IAppTimeZonesService, AppTimeZonesService>();
+            services.AddTransient<ITimeZoneListService, TimeZoneListService>();
             return services;
         }
     }

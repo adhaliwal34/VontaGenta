@@ -1,5 +1,4 @@
 using Dapper;
-using Npgsql;
 using VontaGenta.Entities;
 
 namespace VontaGenta.Data
@@ -7,7 +6,7 @@ namespace VontaGenta.Data
     public class UserOrgsRepo : RepoBase, IUserOrgsRepo
     {
 
-        public UserOrgsRepo(IUnitOfWork uow, ILogger<UserOrgsRepo> logger)
+        public UserOrgsRepo(UnitOfWork uow, ILogger<UserOrgsRepo> logger)
         : base(uow, logger)
         {
             Logger.LogInformation("UserOrgsRepo instantiated");
@@ -36,10 +35,8 @@ namespace VontaGenta.Data
         }
 
         // Returns 0 if the user is already a member. Doesn't check for an invite, or who is adding them.
-        public async Task<int> AddMember(string userId, int orgId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> AddMember(string userId, int orgId, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var parameters = new { AppUserId = userId, OrgId = orgId };
             var sql = @"INSERT INTO userorgs (appuserid, orgid)
                         VALUES (@AppUserId, @OrgId)
@@ -49,20 +46,18 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);
         }
 
-        public async Task<int> LeaveOrg(string userId, int orgId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> LeaveOrg(string userId, int orgId, CancellationToken ct)
         {
             if (orgId == 0)
             {
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             var parameters = new { Id = orgId, AppUserId = userId };
             var sql = @"DELETE FROM userorgs
@@ -74,7 +69,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);
@@ -106,10 +101,8 @@ namespace VontaGenta.Data
             })).FirstOrDefault();
         }
 
-        public async Task<int> SetActiveOrg(string userId, int orgId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> SetActiveOrg(string userId, int orgId, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             // Set current active user org to not active.
             var parameters1 = new { AppUserID = userId };
             var sql1 = @"UPDATE userorgs SET isactive = false
@@ -120,7 +113,7 @@ namespace VontaGenta.Data
                 sql1,
                 parameters1,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             await Connection.ExecuteAsync(command);
@@ -135,7 +128,7 @@ namespace VontaGenta.Data
                 sql2,
                 parameters2,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);

@@ -32,13 +32,13 @@ namespace VontaGenta.Tests
             _unitOfWork.Setup(u => u.AppTimeZones.GetTimeZones(It.IsAny<CancellationToken>())).ReturnsAsync(
                 [new AppTimeZone { ID = 1, ZoneId = "Etc/UTC" }, new AppTimeZone { ID = LondonId, ZoneId = "Europe/London" }]);
             _unitOfWork.Setup(u => u.Orgs.GetOrgsByName(OrgName, It.IsAny<CancellationToken>())).ReturnsAsync(() => [.. _orgs]);
-            _unitOfWork.Setup(u => u.Orgs.SaveOrg(It.IsAny<Org>(), It.IsAny<CancellationToken>(), null))
-                .Callback((Org org, CancellationToken _, Npgsql.NpgsqlTransaction? _) =>
+            _unitOfWork.Setup(u => u.Orgs.SaveOrg(It.IsAny<Org>(), It.IsAny<CancellationToken>()))
+                .Callback((Org org, CancellationToken _) =>
                     _orgs.Add(new Org { ID = OrgId, Name = org.Name, AppUserID = org.AppUserID }))
                 .ReturnsAsync(OrgId);
-            _unitOfWork.Setup(u => u.UserOrgs.AddMember(It.IsAny<string>(), OrgId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _unitOfWork.Setup(u => u.UserOrgs.AddMember(It.IsAny<string>(), OrgId, It.IsAny<CancellationToken>())).ReturnsAsync(1);
             _unitOfWork.Setup(u => u.UserOrgs.GetActiveOrg(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync((Org?)null);
-            _unitOfWork.Setup(u => u.UserOrgRoles.AddRole(It.IsAny<string>(), OrgId, OrgRoles.Finance, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _unitOfWork.Setup(u => u.UserOrgRoles.AddRole(It.IsAny<string>(), OrgId, OrgRoles.Finance, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             _service = new DevUsersService(_unitOfWork.Object, _userManager.Object, _logger.Object);
         }
@@ -125,7 +125,7 @@ namespace VontaGenta.Tests
         {
             SetUpExistingUser("user@example.com");
             _orgs.Add(new Org { ID = OrgId, Name = OrgName });
-            _unitOfWork.Setup(u => u.UserOrgs.AddMember("existing", OrgId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _unitOfWork.Setup(u => u.UserOrgs.AddMember("existing", OrgId, It.IsAny<CancellationToken>())).ReturnsAsync(0);
             var user = User("user@example.com");
             user.Finance = true;
 
@@ -198,7 +198,7 @@ namespace VontaGenta.Tests
         public async Task AnErrorRollsBackAndStopsBeforeTheNextUser()
         {
             var exception = new InvalidOperationException("Database down");
-            _unitOfWork.Setup(u => u.Orgs.SaveOrg(It.IsAny<Org>(), It.IsAny<CancellationToken>(), null)).ThrowsAsync(exception);
+            _unitOfWork.Setup(u => u.Orgs.SaveOrg(It.IsAny<Org>(), It.IsAny<CancellationToken>())).ThrowsAsync(exception);
 
             var dto = await Create(User("first@example.com"), User("second@example.com"));
 
@@ -234,13 +234,13 @@ namespace VontaGenta.Tests
             _userManager.Setup(m => m.FindByEmailAsync(email)).ReturnsAsync(new AppUser { Id = "existing", Email = email });
 
         private void VerifyAddMember(string userId, Times times) =>
-            _unitOfWork.Verify(u => u.UserOrgs.AddMember(userId, OrgId, It.IsAny<CancellationToken>(), null), times);
+            _unitOfWork.Verify(u => u.UserOrgs.AddMember(userId, OrgId, It.IsAny<CancellationToken>()), times);
 
         private void VerifySetActive(string userId, Times times) =>
-            _unitOfWork.Verify(u => u.UserOrgs.SetActiveOrg(userId, OrgId, It.IsAny<CancellationToken>(), null), times);
+            _unitOfWork.Verify(u => u.UserOrgs.SetActiveOrg(userId, OrgId, It.IsAny<CancellationToken>()), times);
 
         private void VerifyAddFinance(string userId, Times times) =>
-            _unitOfWork.Verify(u => u.UserOrgRoles.AddRole(userId, OrgId, OrgRoles.Finance, It.IsAny<CancellationToken>(), null), times);
+            _unitOfWork.Verify(u => u.UserOrgRoles.AddRole(userId, OrgId, OrgRoles.Finance, It.IsAny<CancellationToken>()), times);
 
         private void VerifyNoTransaction() =>
             _unitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<IsolationLevel>(), It.IsAny<CancellationToken>()), Times.Never);

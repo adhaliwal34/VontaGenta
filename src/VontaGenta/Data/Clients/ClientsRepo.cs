@@ -1,5 +1,4 @@
 using Dapper;
-using Npgsql;
 using VontaGenta.AppEnums;
 using VontaGenta.Entities;
 
@@ -9,16 +8,14 @@ namespace VontaGenta.Data
     {
         private const string EntityName = "Client";
 
-        public ClientsRepo(IUnitOfWork uow, ILogger<ClientsRepo> logger)
+        public ClientsRepo(UnitOfWork uow, ILogger<ClientsRepo> logger)
         : base(uow, logger)
         {
             Logger.LogInformation("ClientsRepo instantiated");
         }
 
-        public async Task<List<Client>> GetClientsForOrg(int activeOrgId, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<List<Client>> GetClientsForOrg(int activeOrgId, string userId, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var parameters = new { OrgId = activeOrgId };
             var sql = @"SELECT
                     clients.*
@@ -34,7 +31,7 @@ namespace VontaGenta.Data
                                 sql,
                                 parameters,
                                 cancellationToken: ct,
-                                transaction: tran
+                                transaction: Transaction
                             );
 
             return (await Connection.QueryAsync<Client, AppUser, Org, Client>(command, (client, appUser, org) =>
@@ -45,10 +42,8 @@ namespace VontaGenta.Data
             })).ToList();
         }
 
-        public async Task<Client?> GetClientAndRelatedFields(int clientId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<Client?> GetClientAndRelatedFields(int clientId, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var parameters = new { Id = clientId };
             var sql = @"SELECT
                         clients.*
@@ -63,7 +58,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return (await Connection.QueryAsync<Client, Org, AppUser, Client>(command, (client, org, appUser) =>
@@ -74,14 +69,12 @@ namespace VontaGenta.Data
             })).FirstOrDefault();
         }
 
-        public async Task<int> SaveClient(Client client, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> SaveClient(Client client, string userId, CancellationToken ct)
         {
             if (client == null)
             {
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             var dataLog = new DataLog
             {
@@ -106,20 +99,18 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);
         }
 
-        public async Task<int> UpdateClient(Client client, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> UpdateClient(Client client, string userId, CancellationToken ct)
         {
             if (client == null)
             {
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             var dataLog = new DataLog
             {
@@ -146,16 +137,14 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);
         }
 
-        public async Task<int> DeleteClient(int clientId, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> DeleteClient(int clientId, string userId, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var dataLog = new DataLog
             {
                 EntityName = EntityName,
@@ -180,7 +169,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);

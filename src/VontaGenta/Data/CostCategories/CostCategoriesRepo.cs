@@ -1,5 +1,4 @@
 using Dapper;
-using Npgsql;
 using VontaGenta.Entities;
 
 namespace VontaGenta.Data
@@ -7,16 +6,14 @@ namespace VontaGenta.Data
     public class CostCategoriesRepo : RepoBase, ICostCategoriesRepo
     {
 
-        public CostCategoriesRepo(IUnitOfWork uow, ILogger<CostCategoriesRepo> logger)
+        public CostCategoriesRepo(UnitOfWork uow, ILogger<CostCategoriesRepo> logger)
          : base(uow, logger)
         {
             Logger.LogInformation("CostCategoriesRepo instantiated");
         }
 
-        public async Task<List<Category>> GetCategoriesForOrg(int activeOrgId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<List<Category>> GetCategoriesForOrg(int activeOrgId, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var parameters = new { OrgId = activeOrgId };
             var sql = @"SELECT
                     costcategories.*
@@ -32,7 +29,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return (await Connection.QueryAsync<Category, Org, AppUser, Category>(command, (category, org, appUser) =>
@@ -43,10 +40,8 @@ namespace VontaGenta.Data
             })).ToList();
         }
 
-        public async Task<Category?> GetCategory(int categoryId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<Category?> GetCategory(int categoryId, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var parameters = new { Id = categoryId };
             var sql = @"SELECT
                         costcategories.*
@@ -61,7 +56,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return (await Connection.QueryAsync<Category, Org, AppUser, Category>(command, (category, org, appUser) =>
@@ -72,14 +67,12 @@ namespace VontaGenta.Data
             })).FirstOrDefault();
         }
 
-        public async Task<int> SaveCategory(Category category, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> SaveCategory(Category category, CancellationToken ct)
         {
             if (category == null)
             {
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             var parameters = new { category.Name, category.Description, AppUserId = category.AppUserID, OrgId = category.OrgID };
             var sql = @"INSERT INTO costcategories (name, description, appuserid, orgid)
@@ -89,20 +82,18 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);
         }
 
-        public async Task<int> UpdateCategory(Category category, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> UpdateCategory(Category category, CancellationToken ct)
         {
             if (category == null)
             {
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             // We don't want to change the existing Org or User.
             var parameters = new { Id = category.ID, category.Name, category.Description };
@@ -114,20 +105,18 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);
         }
 
-        public async Task<int> DeleteCategory(Category category, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> DeleteCategory(Category category, CancellationToken ct)
         {
             if (category == null)
             {
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             var parameters = new { Id = category.ID };
             var sql = @"DELETE FROM costcategories WHERE id = @Id;";
@@ -136,7 +125,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);

@@ -1,4 +1,3 @@
-using VontaGenta.Data;
 using VontaGenta.Services;
 
 namespace VontaGenta.DependencyInjection
@@ -7,7 +6,6 @@ namespace VontaGenta.DependencyInjection
     {
         public static IServiceCollection AddCostEntriesServices(this IServiceCollection services)
         {
-            services.AddTransient<ICostEntriesRepo, CostEntriesRepo>();
             services.AddTransient<ICostEntriesService, CostEntriesService>();
             return services;
         }

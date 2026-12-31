@@ -1,5 +1,4 @@
 using Dapper;
-using Npgsql;
 using VontaGenta.Entities;
 using VontaGenta.Helpers;
 
@@ -8,7 +7,7 @@ namespace VontaGenta.Data
     public class OrgInvitesRepo : RepoBase, IOrgInvitesRepo
     {
 
-        public OrgInvitesRepo(IUnitOfWork uow, ILogger<OrgInvitesRepo> logger)
+        public OrgInvitesRepo(UnitOfWork uow, ILogger<OrgInvitesRepo> logger)
         : base(uow, logger)
         {
             Logger.LogInformation("OrgInvitesRepo instantiated");
@@ -106,15 +105,13 @@ namespace VontaGenta.Data
             })).ToList();
         }
 
-        public async Task<int> SaveOrgInvites(List<OrgInvite> orgInvites, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> SaveOrgInvites(List<OrgInvite> orgInvites, CancellationToken ct)
         {
             if (orgInvites.Count == 0)
             {
                 // Not an error.
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             var dapperHelper = new DapperHelper();
             var colNames = new List<string> { "touserid", "orgid" };
@@ -132,16 +129,14 @@ namespace VontaGenta.Data
                 sql,
                 queryParams,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);
         }
 
-        public async Task<int> AcceptOrgInvite(OrgInvite orgInvite, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> AcceptOrgInvite(OrgInvite orgInvite, string userId, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var parameters = new { AppUserID = userId, orgInvite.OrgID, orgInvite.ID };
             var sql = @"INSERT INTO userorgs (appuserid, orgid)
                         VALUES (@AppUserID, @OrgID);
@@ -153,16 +148,14 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);
         }
 
-        public async Task<int> DeleteOrgInvite(OrgInvite orgInvite, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> DeleteOrgInvite(OrgInvite orgInvite, string userId, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var parameters = new { ID = orgInvite.ID };
             var sql = @"DELETE FROM orginvites WHERE id=@ID;";
 
@@ -170,7 +163,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);

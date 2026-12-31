@@ -28,7 +28,7 @@ namespace VontaGenta.Tests
             _unitOfWork.Setup(u => u.CostCategories).Returns(_categories.Object);
             _service = new CostCategoriesService(_unitOfWork.Object, _logger.Object);
 
-            _categories.Setup(c => c.GetCategory(CategoryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_category);
+            _categories.Setup(c => c.GetCategory(CategoryId, It.IsAny<CancellationToken>())).ReturnsAsync(_category);
             _unitOfWork.Setup(u => u.Orgs.GetOrg(OrgId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(_org);
         }
 
@@ -76,7 +76,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetCategoriesForOrgReportsADatabaseError()
         {
-            _categories.Setup(c => c.GetCategoriesForOrg(OrgId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _categories.Setup(c => c.GetCategoriesForOrg(OrgId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.GetCategoriesForOrg(OrgId, CancellationToken.None);
 
@@ -89,7 +89,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetCategoryReportsADatabaseErrorNotNotFound()
         {
-            _categories.Setup(c => c.GetCategory(CategoryId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _categories.Setup(c => c.GetCategory(CategoryId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.GetCategory(OrgId, CategoryId, CancellationToken.None);
 
@@ -115,7 +115,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task SaveCategoryRollsBackWhenTheRepoThrows()
         {
-            _categories.Setup(c => c.SaveCategory(_category, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _categories.Setup(c => c.SaveCategory(_category, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.SaveCategory(OrgId, _category, UserId, CancellationToken.None);
 
@@ -127,7 +127,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task UpdateCategoryRollsBackWhenTheRepoThrows()
         {
-            _categories.Setup(c => c.UpdateCategory(_category, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _categories.Setup(c => c.UpdateCategory(_category, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.UpdateCategory(OrgId, _category, UserId, CancellationToken.None);
 
@@ -139,7 +139,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task DeleteCategoryRollsBackWhenTheRepoThrows()
         {
-            _categories.Setup(c => c.DeleteCategory(_category, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _categories.Setup(c => c.DeleteCategory(_category, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.DeleteCategory(OrgId, CategoryId, UserId, CancellationToken.None);
 
@@ -152,7 +152,7 @@ namespace VontaGenta.Tests
         public async Task UpdateCategoryReturnsNotFoundWhenTheCategoryHasJustBeenDeleted()
         {
             // It was still there when the service looked it up
-            _categories.Setup(c => c.UpdateCategory(_category, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _categories.Setup(c => c.UpdateCategory(_category, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.UpdateCategory(OrgId, _category, UserId, CancellationToken.None);
 
@@ -164,7 +164,7 @@ namespace VontaGenta.Tests
         public async Task DeleteCategoryReturnsNotFoundWhenTheCategoryHasJustBeenDeleted()
         {
             // It was still there when the service looked it up
-            _categories.Setup(c => c.DeleteCategory(_category, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _categories.Setup(c => c.DeleteCategory(_category, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.DeleteCategory(OrgId, CategoryId, UserId, CancellationToken.None);
 
@@ -178,7 +178,7 @@ namespace VontaGenta.Tests
         public async Task DeleteCategoryExplainsWhenOtherDataBlocksIt(string sqlState)
         {
             var exception = new PostgresException("Database error", "ERROR", "ERROR", sqlState);
-            _categories.Setup(c => c.DeleteCategory(_category, It.IsAny<CancellationToken>(), null)).ThrowsAsync(exception);
+            _categories.Setup(c => c.DeleteCategory(_category, It.IsAny<CancellationToken>())).ThrowsAsync(exception);
 
             var dto = await _service.DeleteCategory(OrgId, CategoryId, UserId, CancellationToken.None);
 
@@ -190,7 +190,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetCategoriesForOrgReturnsTheList()
         {
-            _categories.Setup(r => r.GetCategoriesForOrg(OrgId, It.IsAny<CancellationToken>(), null)).ReturnsAsync([_category]);
+            _categories.Setup(r => r.GetCategoriesForOrg(OrgId, It.IsAny<CancellationToken>())).ReturnsAsync([_category]);
 
             var dto = await _service.GetCategoriesForOrg(OrgId, CancellationToken.None);
 
@@ -202,7 +202,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task GetCategoryReturnsTheCategory()
         {
-            _categories.Setup(r => r.GetCategory(CategoryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(_category);
+            _categories.Setup(r => r.GetCategory(CategoryId, It.IsAny<CancellationToken>())).ReturnsAsync(_category);
 
             var dto = await _service.GetCategory(OrgId, CategoryId, CancellationToken.None);
 
@@ -215,7 +215,7 @@ namespace VontaGenta.Tests
         public async Task GetCategoryReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _categories.Setup(r => r.GetCategory(CategoryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Category?)null);
+            _categories.Setup(r => r.GetCategory(CategoryId, It.IsAny<CancellationToken>())).ReturnsAsync((Category?)null);
 
             var dto = await _service.GetCategory(OrgId, CategoryId, CancellationToken.None);
 
@@ -225,7 +225,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task SaveCategoryCommitsAndReportsTheStatus()
         {
-            _categories.Setup(r => r.SaveCategory(_category, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _categories.Setup(r => r.SaveCategory(_category, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.SaveCategory(OrgId, _category, UserId, CancellationToken.None);
 
@@ -248,7 +248,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task DeleteCategoryCommitsAndReportsTheStatus()
         {
-            _categories.Setup(r => r.DeleteCategory(_category, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _categories.Setup(r => r.DeleteCategory(_category, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.DeleteCategory(OrgId, CategoryId, UserId, CancellationToken.None);
 
@@ -261,7 +261,7 @@ namespace VontaGenta.Tests
         public async Task UpdateCategoryReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _categories.Setup(r => r.GetCategory(CategoryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Category?)null);
+            _categories.Setup(r => r.GetCategory(CategoryId, It.IsAny<CancellationToken>())).ReturnsAsync((Category?)null);
 
             var dto = await _service.UpdateCategory(OrgId, _category, UserId, CancellationToken.None);
 
@@ -273,7 +273,7 @@ namespace VontaGenta.Tests
         public async Task DeleteCategoryReturnsNotFoundWhenNoRowMatches()
         {
             // Row level security hides another org's row, so the repo returns null
-            _categories.Setup(r => r.GetCategory(CategoryId, It.IsAny<CancellationToken>(), null)).ReturnsAsync((Category?)null);
+            _categories.Setup(r => r.GetCategory(CategoryId, It.IsAny<CancellationToken>())).ReturnsAsync((Category?)null);
 
             var dto = await _service.DeleteCategory(OrgId, CategoryId, UserId, CancellationToken.None);
 
@@ -285,7 +285,7 @@ namespace VontaGenta.Tests
         public async Task UpdateCategoryChangesTheStoredRowButNotItsCreatorOrOrg()
         {
             var edited = new Category { ID = CategoryId, Name = "New name", AppUserID = "user-2", OrgID = 8 };
-            _categories.Setup(r => r.UpdateCategory(_category, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _categories.Setup(r => r.UpdateCategory(_category, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.UpdateCategory(OrgId, edited, UserId, CancellationToken.None);
 
@@ -299,7 +299,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task SaveCategoryReportsWhenNothingIsInserted()
         {
-            _categories.Setup(r => r.SaveCategory(_category, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _categories.Setup(r => r.SaveCategory(_category, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.SaveCategory(OrgId, _category, UserId, CancellationToken.None);
 
@@ -310,7 +310,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task ACancelledRequestIsRolledBackAndRethrown()
         {
-            _categories.Setup(c => c.DeleteCategory(_category, It.IsAny<CancellationToken>(), null))
+            _categories.Setup(c => c.DeleteCategory(_category, It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new OperationCanceledException());
 
             await Assert.ThrowsAsync<OperationCanceledException>(() =>

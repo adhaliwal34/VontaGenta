@@ -1,5 +1,4 @@
 using Dapper;
-using Npgsql;
 using VontaGenta.Entities;
 
 namespace VontaGenta.Data
@@ -7,7 +6,7 @@ namespace VontaGenta.Data
     public class OrgsRepo : RepoBase, IOrgsRepo
     {
 
-        public OrgsRepo(IUnitOfWork uow, ILogger<OrgsRepo> logger)
+        public OrgsRepo(UnitOfWork uow, ILogger<OrgsRepo> logger)
         : base(uow, logger)
         {
             Logger.LogInformation("OrgsRepo instantiated");
@@ -106,14 +105,12 @@ namespace VontaGenta.Data
         }
 
         // Returns the new org's ID.
-        public async Task<int> SaveOrg(Org org, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> SaveOrg(Org org, CancellationToken ct)
         {
             if (org == null)
             {
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             // The creator starts as the org's admin. The database checks at commit that the admin is a
             // member, which the second insert makes them.
@@ -125,7 +122,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             var orgID = await Connection.QuerySingleAsync<int>(command);
@@ -138,7 +135,7 @@ namespace VontaGenta.Data
                 sql2,
                 parameters2,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             await Connection.ExecuteAsync(command);
@@ -147,14 +144,12 @@ namespace VontaGenta.Data
         }
 
         // Update the org if user is its admin.
-        public async Task<int> UpdateOrg(Org org, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> UpdateOrg(Org org, string userId, CancellationToken ct)
         {
             if (org == null)
             {
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             var parameters = new { Id = org.ID, org.Name, org.Description, AdminUserId = userId };
             var sql = "UPDATE orgs SET name = @Name, description = @Description WHERE id = @Id AND adminuserid = @AdminUserId;";
@@ -163,7 +158,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);
@@ -171,10 +166,8 @@ namespace VontaGenta.Data
 
         // Make another user the admin if user is the admin now. The database checks at commit that the new
         // admin is a member.
-        public async Task<int> ChangeAdmin(int orgId, string newAdminUserId, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> ChangeAdmin(int orgId, string newAdminUserId, string userId, CancellationToken ct)
         {
-            var tran = tx ?? Transaction;
-
             var parameters = new { Id = orgId, NewAdminUserId = newAdminUserId, AdminUserId = userId };
             var sql = "UPDATE orgs SET adminuserid = @NewAdminUserId WHERE id = @Id AND adminuserid = @AdminUserId;";
 
@@ -182,7 +175,7 @@ namespace VontaGenta.Data
                 sql,
                 parameters,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);
@@ -190,14 +183,12 @@ namespace VontaGenta.Data
 
         // Delete the org, with its members and invites, if user is its admin. If this returns 0 the caller must
         // roll back, because the members and invites have already been deleted.
-        public async Task<int> DeleteOrg(Org org, string userId, CancellationToken ct, NpgsqlTransaction? tx = null)
+        public async Task<int> DeleteOrg(Org org, string userId, CancellationToken ct)
         {
             if (org == null)
             {
                 return 0;
             }
-
-            var tran = tx ?? Transaction;
 
             // Delete all members of the Org.
             var parameters1 = new { Id = org.ID };
@@ -207,7 +198,7 @@ namespace VontaGenta.Data
                 sql1,
                 parameters1,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             await Connection.ExecuteAsync(command);
@@ -220,7 +211,7 @@ namespace VontaGenta.Data
                 sql2,
                 parameters2,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             await Connection.ExecuteAsync(command);
@@ -232,7 +223,7 @@ namespace VontaGenta.Data
                 sql3,
                 parameters3,
                 cancellationToken: ct,
-                transaction: tran
+                transaction: Transaction
             );
 
             return await Connection.ExecuteAsync(command);

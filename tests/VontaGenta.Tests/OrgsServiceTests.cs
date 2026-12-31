@@ -96,7 +96,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task SaveOrgRollsBackWhenTheRepoThrows()
         {
-            _unitOfWork.Setup(u => u.Orgs.SaveOrg(_org, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _unitOfWork.Setup(u => u.Orgs.SaveOrg(_org, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.SaveOrg(_org, UserId, CancellationToken.None);
 
@@ -120,7 +120,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task UpdateOrgRollsBackWhenTheRepoThrows()
         {
-            _unitOfWork.Setup(u => u.Orgs.UpdateOrg(_org, UserId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _unitOfWork.Setup(u => u.Orgs.UpdateOrg(_org, UserId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.UpdateOrg(_org, UserId, CancellationToken.None);
 
@@ -133,7 +133,7 @@ namespace VontaGenta.Tests
         public async Task UpdateOrgRollsBackWhenTheUserStoppedBeingTheAdminMeanwhile()
         {
             // The repo only updates orgs the user is the admin of
-            _unitOfWork.Setup(u => u.Orgs.UpdateOrg(_org, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _unitOfWork.Setup(u => u.Orgs.UpdateOrg(_org, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.UpdateOrg(_org, UserId, CancellationToken.None);
 
@@ -144,7 +144,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task ChangeAdminCommitsWhenTheAdminHandsOver()
         {
-            _unitOfWork.Setup(u => u.Orgs.ChangeAdmin(OrgId, NewAdminId, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _unitOfWork.Setup(u => u.Orgs.ChangeAdmin(OrgId, NewAdminId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
             var dto = await _service.ChangeAdmin(OrgId, NewAdminId, UserId, CancellationToken.None);
 
@@ -169,7 +169,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task ChangeAdminRollsBackWhenTheUserStoppedBeingTheAdminMeanwhile()
         {
-            _unitOfWork.Setup(u => u.Orgs.ChangeAdmin(OrgId, NewAdminId, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(0);
+            _unitOfWork.Setup(u => u.Orgs.ChangeAdmin(OrgId, NewAdminId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(0);
 
             var dto = await _service.ChangeAdmin(OrgId, NewAdminId, UserId, CancellationToken.None);
 
@@ -182,7 +182,7 @@ namespace VontaGenta.Tests
         {
             // The database checks membership when the transaction commits
             var exception = new PostgresException("Database error", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation);
-            _unitOfWork.Setup(u => u.Orgs.ChangeAdmin(OrgId, NewAdminId, UserId, It.IsAny<CancellationToken>(), null)).ReturnsAsync(1);
+            _unitOfWork.Setup(u => u.Orgs.ChangeAdmin(OrgId, NewAdminId, UserId, It.IsAny<CancellationToken>())).ReturnsAsync(1);
             _unitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>())).ThrowsAsync(exception);
 
             var dto = await _service.ChangeAdmin(OrgId, NewAdminId, UserId, CancellationToken.None);
@@ -195,7 +195,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task ChangeAdminRollsBackWhenTheRepoThrows()
         {
-            _unitOfWork.Setup(u => u.Orgs.ChangeAdmin(OrgId, NewAdminId, UserId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _unitOfWork.Setup(u => u.Orgs.ChangeAdmin(OrgId, NewAdminId, UserId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.ChangeAdmin(OrgId, NewAdminId, UserId, CancellationToken.None);
 
@@ -209,7 +209,7 @@ namespace VontaGenta.Tests
         {
             List<UserOrg> members = [new() { AppUserID = UserId }, new() { AppUserID = MemberId }];
             _unitOfWork.Setup(u => u.UserOrgs.GetUsersInOrg(OrgId, It.IsAny<CancellationToken>())).ReturnsAsync(members);
-            _unitOfWork.Setup(u => u.UserOrgRoles.GetUserIdsWithRole(OrgId, "finance", It.IsAny<CancellationToken>(), null)).ReturnsAsync([MemberId]);
+            _unitOfWork.Setup(u => u.UserOrgRoles.GetUserIdsWithRole(OrgId, "finance", It.IsAny<CancellationToken>())).ReturnsAsync([MemberId]);
 
             var dto = await _service.GetFinanceMembers(OrgId, UserId, CancellationToken.None);
 
@@ -264,15 +264,15 @@ namespace VontaGenta.Tests
         [InlineData(false, 0, "Finance member removed")]
         public async Task SetFinanceRoleSucceedsEvenIfNothingNeededToChange(bool hasRole, int affectedRows, string status)
         {
-            _unitOfWork.Setup(u => u.UserOrgRoles.AddRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>(), null)).ReturnsAsync(affectedRows);
-            _unitOfWork.Setup(u => u.UserOrgRoles.RemoveRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>(), null)).ReturnsAsync(affectedRows);
+            _unitOfWork.Setup(u => u.UserOrgRoles.AddRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>())).ReturnsAsync(affectedRows);
+            _unitOfWork.Setup(u => u.UserOrgRoles.RemoveRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>())).ReturnsAsync(affectedRows);
 
             var dto = await _service.SetFinanceRole(OrgId, MemberId, hasRole, UserId, CancellationToken.None);
 
             Assert.True(dto.IsSuccess);
             Assert.Equal(status, dto.Status);
-            _unitOfWork.Verify(u => u.UserOrgRoles.AddRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>(), null), Times.Exactly(hasRole ? 1 : 0));
-            _unitOfWork.Verify(u => u.UserOrgRoles.RemoveRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>(), null), Times.Exactly(hasRole ? 0 : 1));
+            _unitOfWork.Verify(u => u.UserOrgRoles.AddRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>()), Times.Exactly(hasRole ? 1 : 0));
+            _unitOfWork.Verify(u => u.UserOrgRoles.RemoveRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>()), Times.Exactly(hasRole ? 0 : 1));
             _unitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 
@@ -280,7 +280,7 @@ namespace VontaGenta.Tests
         public async Task SetFinanceRoleExplainsWhenTheUserIsNotAMember()
         {
             var exception = new PostgresException("Database error", "ERROR", "ERROR", PostgresErrorCodes.ForeignKeyViolation);
-            _unitOfWork.Setup(u => u.UserOrgRoles.AddRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>(), null)).ThrowsAsync(exception);
+            _unitOfWork.Setup(u => u.UserOrgRoles.AddRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>())).ThrowsAsync(exception);
 
             var dto = await _service.SetFinanceRole(OrgId, MemberId, true, UserId, CancellationToken.None);
 
@@ -292,7 +292,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task SetFinanceRoleRollsBackWhenTheRepoThrows()
         {
-            _unitOfWork.Setup(u => u.UserOrgRoles.RemoveRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _unitOfWork.Setup(u => u.UserOrgRoles.RemoveRole(MemberId, OrgId, "finance", It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.SetFinanceRole(OrgId, MemberId, false, UserId, CancellationToken.None);
 
@@ -307,7 +307,7 @@ namespace VontaGenta.Tests
         public async Task DeleteOrgExplainsWhenOtherDataBlocksIt(string sqlState)
         {
             var exception = new PostgresException("Database error", "ERROR", "ERROR", sqlState);
-            _unitOfWork.Setup(u => u.Orgs.DeleteOrg(_org, UserId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(exception);
+            _unitOfWork.Setup(u => u.Orgs.DeleteOrg(_org, UserId, It.IsAny<CancellationToken>())).ThrowsAsync(exception);
 
             var dto = await _service.DeleteOrg(OrgId, UserId, CancellationToken.None);
 
@@ -319,7 +319,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task DeleteOrgRollsBackWhenTheRepoThrows()
         {
-            _unitOfWork.Setup(u => u.Orgs.DeleteOrg(_org, UserId, It.IsAny<CancellationToken>(), null)).ThrowsAsync(_exception);
+            _unitOfWork.Setup(u => u.Orgs.DeleteOrg(_org, UserId, It.IsAny<CancellationToken>())).ThrowsAsync(_exception);
 
             var dto = await _service.DeleteOrg(OrgId, UserId, CancellationToken.None);
 
@@ -331,7 +331,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task ACancelledWriteIsRolledBackAndRethrown()
         {
-            _unitOfWork.Setup(u => u.Orgs.DeleteOrg(_org, UserId, It.IsAny<CancellationToken>(), null))
+            _unitOfWork.Setup(u => u.Orgs.DeleteOrg(_org, UserId, It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new OperationCanceledException());
 
             await Assert.ThrowsAsync<OperationCanceledException>(() =>

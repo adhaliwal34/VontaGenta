@@ -70,7 +70,7 @@ namespace VontaGenta.Tests
         [Fact]
         public async Task ACancelledWriteIsRolledBackAndRethrown()
         {
-            _unitOfWork.Setup(u => u.OrgInvites.AcceptOrgInvite(It.IsAny<OrgInvite>(), UserId, It.IsAny<CancellationToken>(), null))
+            _unitOfWork.Setup(u => u.OrgInvites.AcceptOrgInvite(It.IsAny<OrgInvite>(), UserId, It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new OperationCanceledException());
 
             await Assert.ThrowsAsync<OperationCanceledException>(() =>
@@ -129,7 +129,7 @@ namespace VontaGenta.Tests
             var dto = await _service.AddOrgInvites(OrgId, UserId, InvitedEmail, CancellationToken.None);
 
             Assert.Equal("Error: Action not allowed", dto.AppError);
-            _unitOfWork.Verify(u => u.OrgInvites.SaveOrgInvites(It.IsAny<List<OrgInvite>>(), It.IsAny<CancellationToken>(), null), Times.Never);
+            _unitOfWork.Verify(u => u.OrgInvites.SaveOrgInvites(It.IsAny<List<OrgInvite>>(), It.IsAny<CancellationToken>()), Times.Never);
         }
 
         [Theory]
@@ -138,7 +138,7 @@ namespace VontaGenta.Tests
         public async Task AddOrgInvitesRollsBackWhenSavingThrows(string sqlState, LogLevel level, string error)
         {
             var exception = DatabaseError(sqlState);
-            _unitOfWork.Setup(u => u.OrgInvites.SaveOrgInvites(It.IsAny<List<OrgInvite>>(), It.IsAny<CancellationToken>(), null))
+            _unitOfWork.Setup(u => u.OrgInvites.SaveOrgInvites(It.IsAny<List<OrgInvite>>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(exception);
 
             var dto = await _service.AddOrgInvites(OrgId, UserId, InvitedEmail, CancellationToken.None);
@@ -154,7 +154,7 @@ namespace VontaGenta.Tests
         public async Task AcceptOrgInviteRollsBackWhenTheRepoThrows(string sqlState, LogLevel level, string error)
         {
             var exception = DatabaseError(sqlState);
-            _unitOfWork.Setup(u => u.OrgInvites.AcceptOrgInvite(It.IsAny<OrgInvite>(), UserId, It.IsAny<CancellationToken>(), null))
+            _unitOfWork.Setup(u => u.OrgInvites.AcceptOrgInvite(It.IsAny<OrgInvite>(), UserId, It.IsAny<CancellationToken>()))
                 .ThrowsAsync(exception);
 
             var dto = await _service.AcceptOrgInvite(InviteId, UserId, CancellationToken.None);
@@ -168,7 +168,7 @@ namespace VontaGenta.Tests
         public async Task DeleteOrgInviteRollsBackWhenTheRepoThrows()
         {
             var exception = new InvalidOperationException("Database down");
-            _unitOfWork.Setup(u => u.OrgInvites.DeleteOrgInvite(It.IsAny<OrgInvite>(), UserId, It.IsAny<CancellationToken>(), null))
+            _unitOfWork.Setup(u => u.OrgInvites.DeleteOrgInvite(It.IsAny<OrgInvite>(), UserId, It.IsAny<CancellationToken>()))
                 .ThrowsAsync(exception);
 
             var dto = await _service.DeleteOrgInvite(InviteId, UserId, CancellationToken.None);
