@@ -1,4 +1,3 @@
-using VontaGenta.AppEnums;
 using VontaGenta.ViewHelpers;
 
 namespace VontaGenta.Tests
@@ -10,8 +9,8 @@ namespace VontaGenta.Tests
         public void Filter_enum_does_not_use_flags()
         {
             var selectListHelpers = new SelectListHelpers();
-            var thingsFilter = new List<Things> { Things.Three };
-            var list = selectListHelpers.GetFilteredEnumSelectList(thingsFilter);
+            var daysFilter = new List<DayOfWeek> { DayOfWeek.Wednesday };
+            var list = selectListHelpers.GetFilteredEnumSelectList(daysFilter);
 
             Assert.NotNull(list);
             Assert.Single(list);
@@ -22,8 +21,8 @@ namespace VontaGenta.Tests
         public void Filter_enum_adds_zero()
         {
             var selectListHelpers = new SelectListHelpers();
-            var thingsFilter = new List<Things> { Things.None, Things.Three };
-            var list = selectListHelpers.GetFilteredEnumSelectList(thingsFilter);
+            var daysFilter = new List<DayOfWeek> { DayOfWeek.Sunday, DayOfWeek.Wednesday };
+            var list = selectListHelpers.GetFilteredEnumSelectList(daysFilter);
 
             Assert.NotNull(list);
             Assert.Equal(2, list.Count());
@@ -35,8 +34,8 @@ namespace VontaGenta.Tests
         public void Filter_enum_adds_only_zero()
         {
             var selectListHelpers = new SelectListHelpers();
-            var thingsFilter = new List<Things> { Things.None };
-            var list = selectListHelpers.GetFilteredEnumSelectList(thingsFilter);
+            var daysFilter = new List<DayOfWeek> { DayOfWeek.Sunday };
+            var list = selectListHelpers.GetFilteredEnumSelectList(daysFilter);
 
             Assert.NotNull(list);
             Assert.Single(list);
@@ -47,8 +46,8 @@ namespace VontaGenta.Tests
         public void Filter_enum_adds_each_given_member()
         {
             var selectListHelpers = new SelectListHelpers();
-            var thingsFilter = new List<Things> { Things.None, Things.One, Things.Two, Things.Three };
-            var list = selectListHelpers.GetFilteredEnumSelectList(thingsFilter);
+            var daysFilter = new List<DayOfWeek> { DayOfWeek.Sunday, DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday };
+            var list = selectListHelpers.GetFilteredEnumSelectList(daysFilter);
 
             Assert.NotNull(list);
             Assert.Equal(4, list.Count());

@@ -2,7 +2,6 @@ using System.Data;
 using System.Data.Common;
 using VontaGenta.Data;
 using VontaGenta.Entities;
-using VontaGenta.Mapping;
 
 namespace VontaGenta.Services
 {
