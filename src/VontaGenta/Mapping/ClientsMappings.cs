@@ -31,12 +31,5 @@ namespace VontaGenta.Mapping
             dest.Name = source.Name;
             dest.Description = source.Description;
         }
-
-        // When editing a client keep the existing user and org. These should not be overwritten.
-        public static void MapTo(this Client source, Client dest)
-        {
-            dest.Name = source.Name;
-            dest.Description = source.Description;
-        }
     }
 }

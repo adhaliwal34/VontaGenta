@@ -3,7 +3,7 @@
 namespace VontaGenta.Entities
 {
     /// <summary>
-    /// A user of the app, without anything about how they log in. <see cref="AppUser"/> is their ASP.NET Identity account.
+    /// A user of the app, without anything about how they log in. AppUser is their ASP.NET Identity account.
     /// Queries only load the details they need, so the email address and time zone may not be set.
     /// </summary>
     public class ApplicationUser
